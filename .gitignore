@@ -18,3 +18,4 @@ examples/results/**
 !examples/results/.gitkeep
 .DS_Store
 Thumbs.db
+.vscode/
