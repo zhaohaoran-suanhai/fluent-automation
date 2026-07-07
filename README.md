@@ -1,12 +1,23 @@
 # Fluent Automation
 
-这是一个用于 Ansys Fluent 2024 R1 的 Python 自动化项目。
+这是一个用于 Ansys Fluent 2024 R1 的 Python 自动化项目。当前优先使用
+Journal/TUI 路线做稳妥批处理；PyFluent 路线保留给需要直接操作 Fluent
+Python 接口的场景。
 
-本机已检测到 Fluent：
+## 项目结构
 
 ```text
-D:\FIUENT\ANSYS Inc\v241\fluent\ntbin\win64\fluent.exe
+src/fluent_automation/      通用 Fluent 自动化能力
+examples/cases/             可提交的小型示例网格
+examples/journals/          可提交的示例 journal
+examples/steadytest_001/    独立 CGNS 算例封装
+examples/results/           本地运行结果，默认不提交
+docs/designs/               中文设计文档
+docs/plans/                 中文实施计划
 ```
+
+通用能力放在 `src/fluent_automation`，具体算例放在 `examples`。只有确认可被多个
+算例复用的能力才上移到通用包。
 
 ## 首次使用
 
@@ -17,11 +28,18 @@ Copy-Item .env.example .env
 python .\scripts\check_install.py
 ```
 
-## 路线一：Journal 批处理
+`.env.example` 不写入本机绝对路径。若 Fluent 不在 `PATH` 中，请在本地 `.env`
+里设置：
 
-Journal/TUI 方式最稳，适合 Fluent 2024 R1 的批量运行和参数扫描。
+```text
+FLUENT_EXE=你的 Fluent 可执行文件路径
+```
 
-生成一个示例 journal：
+`.env` 是本机配置文件，默认不会提交。
+
+## Journal 批处理
+
+生成一个 smoke-check journal：
 
 ```powershell
 python -m fluent_automation.journal --output examples\journals\smoke_check.jou
@@ -33,33 +51,33 @@ python -m fluent_automation.journal --output examples\journals\smoke_check.jou
 python -m fluent_automation.run_journal --journal examples\journals\smoke_check.jou --dry-run
 ```
 
-确认命令无误后去掉 `--dry-run`。这个示例 journal 不读取真实 case，只用于检查 Fluent 能否被命令行启动。
+确认命令无误后去掉 `--dry-run`。
 
-## 路线二：PyFluent
+## PyFluent
 
-PyFluent 是 Ansys 官方 Python 接口。由于本机 Fluent 是 2024 R1，依赖被固定为：
+PyFluent 是 Ansys 官方 Python 接口。由于本项目面向 Fluent 2024 R1，依赖固定为：
 
 ```text
 ansys-fluent-core==0.37.0
 ```
 
-测试 PyFluent 启动：
+测试 PyFluent 启动参数：
 
 ```powershell
 python -m fluent_automation.launch_pyfluent --dry-run
 ```
 
-确认参数后去掉 `--dry-run`。如果许可证或版本发现失败，先使用 journal 批处理路线开展自动化。
+如果许可证、版本发现或 AWP_ROOT 设置不稳定，优先使用 Journal/TUI 路线。
 
 ## 已跑通的小仿真
 
-项目中已经下载了一个官方示例网格：
+仓库中包含一个可提交的小型官方示例网格：
 
 ```text
 examples\cases\lid_driven_cavity.msh
 ```
 
-这是一个 2D 顶盖驱动方腔。先检查网格：
+检查网格：
 
 ```powershell
 python -m fluent_automation.journal --kind mesh-check --output examples\journals\lid_driven_cavity_mesh_check.jou
@@ -72,20 +90,33 @@ python -m fluent_automation.run_journal --journal examples\journals\lid_driven_c
 python .\scripts\run_lid_driven_cavity.py --iterations 25 --lid-speed 1.0
 ```
 
-结果会写到：
+结果会写到 `examples\results\lid_driven_cavity\<timestamp>\`，不会提交到远程仓库。
+
+## steadytest_001 CGNS 算例
+
+`ANSYS_steadytest_001.cgns` 算例已独立封装在：
 
 ```text
-examples\results\lid_driven_cavity\<timestamp>\
+examples\steadytest_001\
 ```
 
-其中包含 `lid_driven_cavity.cas.h5`、`lid_driven_cavity.dat.h5` 和 `summary.json`。
+本地真实 CGNS 文件不提交。可以通过命令行传入：
 
-注意：在 Fluent 2024 R1 + PyFluent 0.37.0 上，Python 脚本退出后偶尔会留下 `fluent.exe`、`cx2410.exe`、`pythonw.exe` 后台进程。运行下一次仿真前可以在任务管理器里确认一下，或让我帮你清理。
+```powershell
+python .\examples\steadytest_001\run_validation.py --cgns "你的 CGNS 文件路径"
+```
 
-## 常用命令
+也可以在 `.env` 中设置：
+
+```text
+STEADYTEST_001_CGNS=你的 CGNS 文件路径
+```
+
+## 常用检查命令
 
 ```powershell
 python -m pytest
 python -m ruff check .
 python -m ruff format .
+git diff --check
 ```
