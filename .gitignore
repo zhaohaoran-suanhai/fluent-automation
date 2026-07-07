@@ -12,8 +12,12 @@ htmlcov/
 src/*.egg-info/
 *.egg-info/
 *.trn
+cleanup-fluent-*.bat
+fluent-*-error.log
 *.cas.h5
 *.dat.h5
+examples/steadytest_001/input/*.cgns
+!examples/steadytest_001/input/.gitkeep
 examples/results/**
 !examples/results/.gitkeep
 .DS_Store

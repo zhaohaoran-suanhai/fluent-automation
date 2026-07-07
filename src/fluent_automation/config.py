@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import os
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
 from dotenv import load_dotenv
 
-DEFAULT_FLUENT_EXE = Path(r"D:\FIUENT\ANSYS Inc\v241\fluent\ntbin\win64\fluent.exe")
+DEFAULT_FLUENT_EXE = Path("fluent.exe")
 DEFAULT_FLUENT_VERSION = "24.1.0"
 
 
@@ -42,12 +43,17 @@ class FluentConfig:
         )
 
     @property
-    def awp_root(self) -> Path:
+    def awp_root(self) -> Path | None:
         # fluent.exe lives under <AWP_ROOT>\fluent\ntbin\win64\fluent.exe.
+        if self.fluent_exe.name.lower() != "fluent.exe" or len(self.fluent_exe.parents) < 4:
+            return None
         return self.fluent_exe.parents[3]
 
+    def fluent_available(self) -> bool:
+        return self.fluent_exe.exists() or shutil.which(str(self.fluent_exe)) is not None
+
     def ensure_fluent_exists(self) -> None:
-        if not self.fluent_exe.exists():
+        if not self.fluent_available():
             raise FileNotFoundError(
                 f"Fluent executable was not found: {self.fluent_exe}. "
                 "Update FLUENT_EXE in .env if Fluent is installed elsewhere."

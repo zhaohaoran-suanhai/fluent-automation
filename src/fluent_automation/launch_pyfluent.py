@@ -43,19 +43,27 @@ def main() -> None:
 
     config = FluentConfig.from_env()
     config.ensure_fluent_exists()
-    os.environ.setdefault("AWP_ROOT241", str(config.awp_root))
+    awp_root = config.awp_root
+    if awp_root is not None:
+        os.environ.setdefault("AWP_ROOT241", str(awp_root))
 
     kwargs = launch_kwargs(config)
     result = {
         "timestamp": datetime.now().isoformat(timespec="seconds"),
-        "awp_root": os.environ["AWP_ROOT241"],
+        "awp_root": os.environ.get("AWP_ROOT241"),
         "kwargs": kwargs,
         "dry_run": args.dry_run,
         "connected": False,
         "fluent_version": None,
     }
 
-    print(f"AWP_ROOT241={os.environ['AWP_ROOT241']}", flush=True)
+    if "AWP_ROOT241" in os.environ:
+        print(f"AWP_ROOT241={os.environ['AWP_ROOT241']}", flush=True)
+    else:
+        print(
+            "AWP_ROOT241 is not set; set it in the environment if PyFluent requires it.",
+            flush=True,
+        )
     print(f"Requested PyFluent launch kwargs: {kwargs}", flush=True)
 
     if args.dry_run:

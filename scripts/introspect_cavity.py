@@ -23,7 +23,9 @@ def main() -> None:
         processors=config.processors,
         gui=False,
     )
-    os.environ.setdefault("AWP_ROOT241", str(config.awp_root))
+    awp_root = config.awp_root
+    if awp_root is not None:
+        os.environ.setdefault("AWP_ROOT241", str(awp_root))
     kwargs = launch_kwargs(config)
     kwargs["start_transcript"] = False
     kwargs["cleanup_on_exit"] = True

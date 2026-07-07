@@ -34,7 +34,9 @@ def main() -> int:
         processors=args.processors or base_config.processors,
         gui=False,
     )
-    os.environ.setdefault("AWP_ROOT241", str(config.awp_root))
+    awp_root = config.awp_root
+    if awp_root is not None:
+        os.environ.setdefault("AWP_ROOT241", str(awp_root))
 
     mesh = Path("examples/cases/lid_driven_cavity.msh").resolve()
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
