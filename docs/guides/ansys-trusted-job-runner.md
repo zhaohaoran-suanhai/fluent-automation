@@ -11,9 +11,11 @@
 - 已核对 `.scdoc` 的钢水 Watertight Geometry 表面/体网格生成；
 - 钢水充型 0/2/10 步回归；
 - 钢水最终 case/data 的独立重载审计。
+- SpaceClaim 2024 R1 受控批处理 Doctor；
+- Batterie STEP 的只读副本、拓扑清单、候选圆面和四视图几何审计。
 
-SpaceClaim 和 Workbench 尚未注册，但以后必须复用同一个 job 协议、PowerShell 入口、
-策略文件、进程归属规则和产物结构，不能再建立平行启动路线。
+Workbench 尚未注册；未来仍必须复用同一个 job 协议、PowerShell 入口、策略文件、进程归属
+规则和产物结构，不能建立平行启动路线。
 
 ## 2. 为什么必须使用固定入口
 
@@ -92,6 +94,19 @@ Copy-Item .\config\ansys-runner.example.json .\config\ansys-runner.local.json
 
 Runner 不会修改 `ansyslmd.ini`、Windows 许可证服务或 Licensing Settings。
 
+### 3.3 SpaceClaim 配置
+
+需要运行 SpaceClaim workflow 时，在本机 `.env` 添加：
+
+```dotenv
+SPACECLAIM_EXE=<ANSYS_INSTALL_ROOT>/v241/scdm/SpaceClaim.exe
+SPACECLAIM_SCRIPT_API=V241
+SPACECLAIM_TIMEOUT_SECONDS=600
+```
+
+这些字段只定位已安装程序和脚本 API，不设置许可源。SpaceClaim 脚本由注册 workflow 固定，
+job 不能传入任意脚本路径。
+
 ## 4. 静态检查与真实检查
 
 不启动 Fluent 的检查可以直接在受限环境执行：
@@ -145,8 +160,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File `
 | 字段 | 说明 |
 |---|---|
 | `schema_version` | 第一阶段固定为 `1` |
-| `application` | 当前固定为 `fluent` |
-| `mode` | `solver` 或 `meshing` |
+| `application` | `fluent` 或 `spaceclaim` |
+| `mode` | Fluent 使用 `solver`/`meshing`；SpaceClaim 使用 `batch` |
 | `workflow` | 必须是代码注册表中的精确名称 |
 | `inputs` | 输入字段必须与 workflow 声明完全一致 |
 | `output_root` | 必须位于策略结果根目录且尚不存在 |
@@ -162,9 +177,28 @@ powershell -NoProfile -ExecutionPolicy Bypass -File `
 ```text
 doctor.solver:  mode=solver,  inputs={}, parameters={level}
 doctor.meshing: mode=meshing, inputs={}, parameters={level}
+doctor.spaceclaim: application=spaceclaim, mode=batch, inputs={}, parameters={}
 ```
 
-受信 Doctor 固定要求 `level=2`，成功条件是进程启动、PyFluent 连接、版本可读和退出完成。
+Fluent 受信 Doctor 固定要求 `level=2`，成功条件是进程启动、PyFluent 连接、版本可读和退出
+完成。SpaceClaim Doctor 执行仓库内固定 V241 脚本，要求版本产物、脚本输出、启动报告和进程
+退出审计完整。
+
+### 7.2 Batterie 几何审计
+
+```text
+batterie_heat_exchanger.geometry_audit:
+  application=spaceclaim
+  mode=batch
+  inputs={source_geometry}
+  parameters={}
+```
+
+输入必须是 `.stp` 或 `.step`。工作流复制源文件并校验前后 SHA-256，再由固定 SpaceClaim
+脚本生成 `audit.scdoc`、`geometry_manifest.json`、`candidate_openings.json` 和四个 PNG 视图。
+成功只证明证据完整；`truth_status` 固定为 `pending_review`，`ready_for_extraction` 固定为
+`false`。人工确认流路数量、每条流路的端口对和连通性之前，不注册提取、网格或求解路线。详细操作见
+[`spaceclaim-geometry-audit.md`](spaceclaim-geometry-audit.md)。
 
 ### 7.2 Meshing round-trip
 
@@ -277,7 +311,7 @@ artifacts/ 或 solver/
 - `launch_report.json`：启动参数、连接版本和退出状态；
 - job 旁的 `*.result.json`：启动前失败报告，或指向运行目录 checkpoint 的指针。
 
-判断成功不能只看“Fluent 窗口打开了”或进程退出码；必须同时检查 checkpoint、acceptance、
+判断成功不能只看“Ansys 窗口打开了”或进程退出码；必须同时检查 checkpoint、acceptance、
 目标文件和 `remaining_pids=[]`。
 
 ## 9. 错误分类与处理
@@ -353,7 +387,7 @@ local_ansys + cases <- workflow_catalog <- cli
 
 仓库不保留旧导入路径兼容层；禁止重新建立第二份启动器、注册表或案例转发包。
 
-SpaceClaim/Workbench 适配器还必须遵守：源几何和源工程只读；在结果目录创建副本；明确声明
+SpaceClaim/Workbench 适配器必须遵守：源几何和源工程只读；在结果目录创建副本；明确声明
 允许的可执行文件；记录输出几何/工程；不得覆盖用户原文件。Batterie 换热器案例的流体域是
 蛇形管道内部体积，两圆孔是入口/出口，管内表面是壁面；外部空气 enclosure 路线不得恢复。
 

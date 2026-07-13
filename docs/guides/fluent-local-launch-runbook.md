@@ -237,13 +237,14 @@ PyFluent `session.exit()` 返回后仍可能残留启动包装进程。通用实
 - 单实例锁、启动前后进程快照、归属判断和安全清理；
 - `scripts/windows/run-ansys-job.ps1` 唯一宿主入口；
 - Solver/Meshing Doctor、Meshing round-trip、CGNS 验证、钢水完整 Meshing、求解和重载审计；
+- SpaceClaim 固定批处理适配器、Doctor 和 Batterie 几何审计；
 - 标准 `LaunchReport`、checkpoint、acceptance 和 process audit；
 - 架构测试会阻止直接 PyFluent 调用、直接进程启动和第二个 Windows Ansys 入口。
 
 尚待实现：
 
-- SpaceClaim 受信适配器；
 - Workbench 受信适配器；
+- Batterie 内流道提取、网格和求解；
 - 其他算例经测试后的显式 workflow 注册。
 
 新算例应增加可测试的 workflow 并进入注册表，不应复制钢水案例代码，也不应重新创建直接

@@ -1,15 +1,18 @@
 # Fluent Automation
 
-这是一个用于 Ansys Fluent 2024 R1 的本机自动化项目。真实 Ansys 任务只有一个宿主执行入口：
+这是一个以 Ansys Fluent 2024 R1 为核心、正在扩展 SpaceClaim 几何能力的本机自动化项目。
+真实 Ansys 任务只有一个宿主执行入口：
 `scripts/windows/run-ansys-job.ps1`。它只接收一个受约束的 job JSON，再由
 `fluent_automation.cli.ansys_job` 组合工作流目录，并由
 `fluent_automation.local_ansys.runner` 完成权限预检、工作流分派、进程审计和结果验收。
-Journal/TUI 只能在受控 PyFluent 会话内执行；应用脚本不得直接启动 `fluent.exe`。
+Journal/TUI 只能在受控 PyFluent 会话内执行；应用脚本不得直接启动 `fluent.exe` 或
+`SpaceClaim.exe`。
 
 ## 项目结构
 
 ```text
 src/fluent_automation/local_ansys/ 本机 Ansys 配置、启动、Runner、诊断和进程审计
+src/fluent_automation/local_ansys/spaceclaim/ 通用 SpaceClaim 批处理适配器
 src/fluent_automation/cases/       工程算例的几何、网格、物理语义与验收
 src/fluent_automation/workflow_catalog.py 唯一 workflow 组合根
 src/fluent_automation/cli/         内部 Python CLI 组合入口
@@ -94,7 +97,17 @@ python -m fluent_automation.local_ansys.diagnostics.doctor --mode solver --level
 如果许可证、版本发现或 AWP_ROOT 设置不稳定，应先按启动手册完成错误分层，
 不要直接切换到另一条启动路线并重新猜测许可证问题。
 
-真实 Solver、Meshing 和算例任务必须写成 job JSON，并只通过固定脚本执行：
+SpaceClaim 不在 `PATH` 中时，只在本机 `.env` 设置：
+
+```text
+SPACECLAIM_EXE=你的 SpaceClaim.exe 绝对路径
+SPACECLAIM_SCRIPT_API=V241
+SPACECLAIM_TIMEOUT_SECONDS=600
+```
+
+这三个字段不改变许可来源；不要为 SpaceClaim workflow 增加许可配置脚本。
+
+真实 Solver、Meshing、SpaceClaim 和算例任务必须写成 job JSON，并只通过固定脚本执行：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File `
@@ -116,22 +129,44 @@ Copy-Item .\config\ansys-runner.example.json .\config\ansys-runner.local.json
 固定 PowerShell 脚本内部只调用 `fluent_automation.cli.ansys_job`。这是内部实现目标，
 日常使用仍只执行上面的 PowerShell 命令，不直接启动 Fluent 或案例 Python 文件。
 
-## 已注册且验证通过的工作流
+## 已注册工作流
 
 | workflow | mode | 用途 |
 |---|---|---|
 | `doctor.solver` | Solver | 启动、连接、版本和退出检查 |
 | `doctor.meshing` | Meshing | Meshing 启动闭环 |
+| `doctor.spaceclaim` | SpaceClaim batch | 固定 V241 脚本、版本、退出和进程审计 |
+| `doctor.spaceclaim.geometry_ops` | SpaceClaim batch | 创建、测量、命名、保存和独立重载的 8 项基础能力门禁 |
+| `doctor.spaceclaim.preprocess` | SpaceClaim batch | Stitch 探测、逐端口 Fill、内体积提取、边界命名和递归重载的 8 项前处理门禁 |
 | `fluent_meshing.smoke` | Meshing | 网格读入、`check_mesh`、写出 |
 | `cgns_validation.validate` | Solver | CGNS 导入、网格检查与 transcript 验收 |
 | `steel_filling.mesh` | Meshing | 钢水几何的表面网格和体网格生成 |
 | `steel_filling.solve` | Solver | 正确的钢水 0/2/10 步回归 |
 | `steel_filling.reload_audit` | Solver | 最终 case/data 独立重载审计 |
+| `batterie_heat_exchanger.geometry_audit` | SpaceClaim batch | 只读副本、拓扑清单、候选圆面和四视图；保持人工确认门禁 |
 
 2026-07-13 的宿主实测结果：Solver 与 Meshing 均连接到 `Ansys Fluent 2024 R1`；
 钢水完整 Meshing 输出 4,210,077 字节网格；钢水第 0 步最大液相 VOF 为 0，
 第 2 步有 40 个界面单元，第 10 步液相体积为 `4.364425891e-06 m³`；所有任务残留
 进程审计均为 0。
+
+SpaceClaim 三级 Doctor 已实现并注册；其本机实测结论以最新运行目录中的
+`acceptance.json`、启动报告和 `process_audit.json` 为准。Batterie 审计即使机械验收成功，
+仍应为 `truth_status=pending_review`，不能据此直接进入提取或网格。
+
+### SpaceClaim 基础能力里程碑
+
+`doctor.spaceclaim.preprocess` 已在 SpaceClaim 2024 R1 上完成一次真实的 8/8 闭环：
+空心管创建与测量、Stitch 问题探测、两端 Fill、Volume Extract、边界命名、
+SCDOC 保存和独立重载，同时本次任务残留进程为 0。因此当前仓库已具备
+“可继续扩展的 SpaceClaim 前处理基础链路”，后续能力不需要重建启动器、Runner
+或许可证路线。
+
+这一结论不等于任意复杂 STEP 已能自动修复，也不等于 Batterie 盘管已完成提取。
+每项新的 SpaceClaim 操作都应先在无工程语义的可控夹具上确认 V241 API 契约，
+再将通用能力放入 `local_ansys/spaceclaim`，将几何角色和验收放入对应
+`cases/<case_name>`。详细扩展规则见
+[`src/fluent_automation/local_ansys/spaceclaim/README.md`](src/fluent_automation/local_ansys/spaceclaim/README.md)。
 
 仓库仍包含一个可提交的小型官方示例网格：
 

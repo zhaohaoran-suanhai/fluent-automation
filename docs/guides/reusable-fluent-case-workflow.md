@@ -291,6 +291,6 @@ acceptance:
 - 钢水 `.scdoc` 到体网格、0/2/10 步求解和独立重载 workflow；
 - 根级 checkpoint、acceptance、process audit 和 workflow 专属 evidence。
 
-尚未实现通用 `FluentCaseWorkflow` 阶段编排器、SpaceClaim 受信适配器和 Workbench 受信
-适配器。目前各案例仍自行编排物理阶段；后续抽象不能把钢水 VOF 参数或某个换热器的几何
-语义上移到通用层。
+尚未实现通用 `FluentCaseWorkflow` 阶段编排器和 Workbench 受信适配器。SpaceClaim 已具备
+固定批处理启动和 Batterie 几何审计，但内流道提取尚未通过人工真值门禁。目前各案例仍自行
+编排物理阶段；后续抽象不能把钢水 VOF 参数或某个换热器的几何语义上移到通用层。

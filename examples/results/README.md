@@ -18,8 +18,10 @@ examples/results/
 
 - `jobs/`：保存传给唯一 Runner 的结构化 job JSON，以及 Runner 写回的
   `*.result.json` 指针。job 可能包含本机绝对路径，因此默认不提交。
-- `trusted_jobs/`：保存 Solver/Meshing Doctor、最小闭环和物理回归结果，用于证明本机 Ansys、
-  统一启动层和具体 workflow 可以协同工作。它不是源码目录，也不是待执行任务队列。
+- `trusted_jobs/`：保存 Solver/Meshing/SpaceClaim Doctor、最小闭环和物理回归结果，用于证明
+  本机 Ansys、统一启动层和具体 workflow 可以协同工作。它不是源码目录，也不是待执行任务队列。
+  `doctor.spaceclaim.preprocess` 的最新成功运行属于有价值的基础能力证据；其 JSON、SCDOC、
+  启动报告和进程审计应作为一个整体保留。
 - `<case_id>/`：保存某个算例的几何工作副本、网格基线、求解结果、后处理和阶段证据。
   这里的源文件副本只用于复现与审计，不能成为用户原始几何或工程文件的唯一副本。
 
@@ -53,7 +55,7 @@ workflow，不得自行实现第二条 Fluent 启动路线。
 | `checkpoint.json` | 当前或最终阶段、成功状态和关键产物索引 |
 | `acceptance.json` | workflow 的网格或物理验收结果 |
 | `process_audit.json` | 本次归属进程、自然退出和残留进程审计 |
-| `evidence/launch_report.json` | Fluent 版本、模式、核数、工作目录和连接状态 |
+| `evidence/*launch-report.json` | Fluent 或 SpaceClaim 的版本、模式、工作目录和退出状态 |
 | `evidence/` | transcript、阶段检查点和详细验收证据 |
 | `artifacts/` | 网格、导出文件和通用 workflow 产物 |
 | `solver/` | 初始化及关键时间步的 case/data |
@@ -92,3 +94,8 @@ transcript 和清理辅助文件不应出现在仓库根目录。报告定义无
 
 需要提交的算例代码放在 `src/fluent_automation/cases/<case_name>/`，操作指南放在 `docs/guides/`，
 Windows 包装脚本放在 `scripts/windows/`。本目录只保存本机运行输入副本、运行证据和仿真产物。
+
+Batterie 几何审计使用
+`examples/results/batterie_heat_exchanger/geometry_audit/<run-id>/`。审计完成但尚未人工确认时，
+`acceptance.json` 应为 `truth_status=pending_review`、`ready_for_extraction=false`；这不是失败，
+也不是允许直接进入提取或网格的信号。

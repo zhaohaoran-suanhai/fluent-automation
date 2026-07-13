@@ -9,6 +9,12 @@ class JobValidationError(ValueError):
     """Raised when an Ansys job does not match the trusted schema."""
 
 
+APPLICATION_MODES = {
+    "fluent": frozenset({"solver", "meshing"}),
+    "spaceclaim": frozenset({"batch"}),
+}
+
+
 @dataclass(frozen=True)
 class AnsysJob:
     schema_version: int
@@ -38,10 +44,14 @@ class AnsysJob:
             raise JobValidationError(f"missing fields: {sorted(missing)}")
         if type(payload["schema_version"]) is not int or payload["schema_version"] != 1:
             raise JobValidationError("schema_version must be 1")
-        if payload["application"] != "fluent":
-            raise JobValidationError("application must be fluent")
-        if payload["mode"] not in {"solver", "meshing"}:
-            raise JobValidationError("mode must be solver or meshing")
+        application = payload["application"]
+        mode = payload["mode"]
+        if not isinstance(application, str) or not isinstance(mode, str):
+            raise JobValidationError("application and mode must be strings")
+        if mode not in APPLICATION_MODES.get(application, frozenset()):
+            raise JobValidationError(
+                f"unsupported application/mode pair: {application}/{mode}"
+            )
         workflow = payload["workflow"]
         if not isinstance(workflow, str) or not workflow:
             raise JobValidationError("workflow must be a non-empty string")
@@ -56,8 +66,8 @@ class AnsysJob:
             raise JobValidationError("output_root must be a non-empty string")
         return cls(
             schema_version=1,
-            application="fluent",
-            mode=str(payload["mode"]),
+            application=application,
+            mode=mode,
             workflow=workflow,
             inputs=dict(inputs),
             output_root=Path(output_root),

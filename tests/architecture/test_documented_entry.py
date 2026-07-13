@@ -2,6 +2,7 @@ from pathlib import Path
 
 AGENT_RULES = Path("AGENTS.md")
 CASE_GUIDE = Path("docs/guides/integrating-pyfluent-case.md")
+SPACECLAIM_GUIDE = Path("docs/guides/spaceclaim-geometry-audit.md")
 
 
 def test_current_guides_use_canonical_module_and_single_entry() -> None:
@@ -63,3 +64,22 @@ def test_current_indexes_link_the_case_integration_guide() -> None:
     for path in (Path("README.md"), Path("docs/README.md")):
         source = path.read_text(encoding="utf-8")
         assert "integrating-pyfluent-case.md" in source, path
+
+
+def test_spaceclaim_guide_documents_the_trusted_audit_gate() -> None:
+    source = SPACECLAIM_GUIDE.read_text(encoding="utf-8")
+
+    for required in (
+        "doctor.spaceclaim",
+        "batterie_heat_exchanger.geometry_audit",
+        "scripts/windows/run-ansys-job.ps1",
+        "SPACECLAIM_EXE",
+        "truth_status",
+        "pending_review",
+        "ready_for_extraction",
+        "geometry_manifest.json",
+        "candidate_openings.json",
+        "process_audit.json",
+        "外部空气 enclosure",
+    ):
+        assert required in source

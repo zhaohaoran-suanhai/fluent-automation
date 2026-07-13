@@ -24,6 +24,8 @@
 ## 路径约定
 
 - Fluent 可执行文件通过 `.env` 中的 `FLUENT_EXE` 配置，默认值为 `fluent.exe`。
+- SpaceClaim 可执行文件通过 `.env` 中的 `SPACECLAIM_EXE` 配置，默认值为
+  `SpaceClaim.exe`；真实机器通常填写安装目录中的绝对路径。
 - `steadytest_001` 的 CGNS 输入通过 `cgns_validation.validate` job 的 `inputs.cgns` 指定。
 - 算例的大型几何输入放在对应算例的 `input/` 目录中，该目录默认不提交。
 - 仿真输出统一写入 [`examples/results/`](../examples/results/README.md)；除目录 README 和
@@ -35,6 +37,7 @@
 - `guides/fluent-local-launch-runbook.md`：本机 Fluent 唯一推荐启动路线、四级预检、许可证/连接/文件/求解错误分流和证据格式。
 - `guides/ansys-trusted-job-runner.md`：固定 PowerShell 入口、本机策略、job JSON、标准产物、钢水复现和新 workflow 开发说明。
 - `guides/reusable-fluent-case-workflow.md`：从钢水案例抽象出的通用阶段、运行目录、物理门禁和新案例开发顺序。
+- `guides/spaceclaim-geometry-audit.md`：SpaceClaim 三级 Doctor、可扩展前处理基础链路、只读几何审计、证据审阅和首次人工真值门禁。
 
 在开发新的 Fluent 算例前，先阅读 PyFluent 接入指南和对应的启动/Runner 指南；不要为每个算例重新实现 Fluent
 启动逻辑。Batterie 换热器旧的外部空气域路线已经删除，后续必须从蛇形管内部流体域

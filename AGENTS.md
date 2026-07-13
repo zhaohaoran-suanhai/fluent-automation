@@ -9,8 +9,9 @@
   `scripts/windows/run-ansys-job.ps1 -Job <job-json>` 执行。
 - PowerShell 包装器内部固定调用 `fluent_automation.cli.ansys_job`；不要建立第二个 CLI、
   每算例 PowerShell 或独立 Fluent 启动器。
-- 不直接启动 `fluent.exe`，不使用 `subprocess`、`os.system`、`Start-Process` 或任意
-  `powershell -Command` 绕过 Runner。
+- 不直接启动 `fluent.exe` 或 `SpaceClaim.exe`，不使用 `subprocess`、`os.system`、
+  `Start-Process` 或任意 `powershell -Command` 绕过 Runner。唯一例外是平台内部
+  `local_ansys.spaceclaim.launcher` 对仓库固定脚本的受控调用。
 - job 只能选择已注册的 workflow，不能包含任意 Python 文件、shell、exe 或命令文本。
 
 ## 2. 模块边界
@@ -31,6 +32,8 @@ local_ansys + cases <- fluent_automation.workflow_catalog <- fluent_automation.c
 - 不保留 `fluent_automation.runtime`、`workflow` 或 `workflows` 兼容包；禁止重新引入旧路径。
 - 只有 `fluent_automation.local_ansys.launcher` 可以直接调用
   `pyfluent.launch_fluent()` 和 `session.exit()`。
+- 只有 `fluent_automation.local_ansys.spaceclaim.launcher` 可以调用 `subprocess.run()` 启动
+  `SpaceClaim.exe`，并且只能执行受信脚本根目录内的固定脚本。
 
 ## 3. 许可证、权限和进程安全
 
@@ -61,6 +64,7 @@ local_ansys + cases <- fluent_automation.workflow_catalog <- fluent_automation.c
 - `src/fluent_automation/cases/steel_filling/registration.py`
 - `docs/guides/ansys-trusted-job-runner.md`
 - `docs/guides/fluent-local-launch-runbook.md`
+- `docs/guides/spaceclaim-geometry-audit.md`
 
 顺序不可跳过：
 
@@ -69,7 +73,7 @@ local_ansys + cases <- fluent_automation.workflow_catalog <- fluent_automation.c
 3. 把工程逻辑放入 `cases/<case_name>`，删除脚本自有启动和许可证修改；
 4. 编写假会话、输入校验、注册表和架构测试；
 5. 运行完整 pytest、Ruff 和 `git diff --check`；
-6. 运行 Solver 或 Meshing Doctor；
+6. 根据目标应用运行 Solver、Meshing 或 SpaceClaim Doctor；
 7. 运行最小文件闭环；
 8. 运行少量迭代或时间步的物理闭环；
 9. 在全新会话中重载关键结果；
@@ -80,8 +84,11 @@ local_ansys + cases <- fluent_automation.workflow_catalog <- fluent_automation.c
 - 几何或网格自动化前必须确认真正的流体域，不能凭外观创建 enclosure。
 - 钢水案例的规范是唯一 `fluid` 域初始液相 VOF 为 0、入口液相 VOF 为 1，并检查
   第 0/2/10 步液相增长；不得恢复“全域初始为钢水”的错误路线。
-- Batterie 换热器的目标流体域是蛇形管内部体积；两圆孔为入口/出口，管道内表面为壁面，
-  不得恢复外部空气 enclosure 路线。
+- Batterie 换热器的目标流体域是整根相通蛇形盘管的内部体积；两个真实外部端口由
+  SpaceClaim 测量和拓扑连通性确认，管道内表面为壁面。不得恢复外部空气 enclosure 路线，
+  也不得把轴向各层误判为独立流路。
+- Batterie 首次自动化必须先运行 `batterie_heat_exchanger.geometry_audit` 并人工核对证据；
+  `truth_status=pending_review` 时禁止自动提取、网格或求解。
 - SpaceClaim 和 Workbench 源文件默认只读。自动化应在结果目录创建副本并记录输出，
   不覆盖用户源几何或源工程。
 
