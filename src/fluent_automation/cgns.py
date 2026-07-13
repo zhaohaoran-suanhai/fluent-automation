@@ -16,7 +16,6 @@ def build_cgns_mesh_import_journal(cgns_path: Path | str, transcript: Path | str
             "/mesh/check",
             "/mesh/quality",
             "/file/stop-transcript",
-            "/exit yes",
             "",
         ]
     )

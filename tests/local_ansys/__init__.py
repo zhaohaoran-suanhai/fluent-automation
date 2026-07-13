@@ -1,0 +1,1 @@
+"""Local Ansys platform tests."""

@@ -2,4 +2,3 @@
 /file/start-transcript "examples/results/smoke_check.trn"
 /report/system/proc-stats
 /file/stop-transcript
-/exit yes

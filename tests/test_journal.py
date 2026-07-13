@@ -7,11 +7,11 @@ from fluent_automation.journal import (
 )
 
 
-def test_build_smoke_journal_contains_exit():
+def test_build_smoke_journal_keeps_session_lifecycle_under_runtime_control():
     journal = build_smoke_journal()
 
     assert "/report/system/proc-stats" in journal
-    assert "/exit yes" in journal
+    assert "/exit yes" not in journal
 
 
 def test_build_mesh_check_journal_reads_mesh():
@@ -20,6 +20,7 @@ def test_build_mesh_check_journal_reads_mesh():
     assert "/file/read-case" in journal
     assert "lid_driven_cavity.msh" in journal
     assert "/mesh/check" in journal
+    assert "/exit yes" not in journal
 
 
 def test_write_smoke_journal(tmp_path):

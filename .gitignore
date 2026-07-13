@@ -18,8 +18,15 @@ fluent-*-error.log
 *.dat.h5
 examples/steadytest_001/input/*.cgns
 !examples/steadytest_001/input/.gitkeep
+examples/**/input/**
+!examples/**/input/.gitkeep
 examples/results/**
 !examples/results/.gitkeep
+/.sab
+/FM_*/
+/*.out
+/fluenterror.log
+/config/ansys-runner.local.json
 .DS_Store
 Thumbs.db
 .vscode/
