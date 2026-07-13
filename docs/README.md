@@ -26,7 +26,8 @@
 - Fluent 可执行文件通过 `.env` 中的 `FLUENT_EXE` 配置，默认值为 `fluent.exe`。
 - `steadytest_001` 的 CGNS 输入通过 `cgns_validation.validate` job 的 `inputs.cgns` 指定。
 - 算例的大型几何输入放在对应算例的 `input/` 目录中，该目录默认不提交。
-- 仿真输出统一写入 `examples/results/`，该目录默认不提交。
+- 仿真输出统一写入 [`examples/results/`](../examples/results/README.md)；除目录 README 和
+  `.gitkeep` 外，该目录默认不提交。
 
 ## 通用操作指南
 

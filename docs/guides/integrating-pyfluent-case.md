@@ -16,7 +16,8 @@ job JSON 和固定 PowerShell 入口执行。
 
 首次进入仓库时先读根目录 [`AGENTS.md`](../../AGENTS.md)。启动与权限故障见
 [`fluent-local-launch-runbook.md`](fluent-local-launch-runbook.md)，job、策略和产物协议见
-[`ansys-trusted-job-runner.md`](ansys-trusted-job-runner.md)。
+[`ansys-trusted-job-runner.md`](ansys-trusted-job-runner.md)，本机结果目录的职责、保留和清理
+规则见 [`examples/results/README.md`](../../examples/results/README.md)。
 
 ## 2. 必须保持的架构边界
 
@@ -291,20 +292,32 @@ def register_example_workflows(registry: WorkflowRegistry) -> None:
 只修改 `src/fluent_automation/workflow_catalog.py`，导入新注册函数并调用一次：
 
 ```python
+from fluent_automation.cases.cgns_validation.registration import (
+    register_cgns_validation_workflows,
+)
 from fluent_automation.cases.example_case.registration import (
     register_example_workflows,
 )
+from fluent_automation.cases.steel_filling.registration import (
+    register_steel_filling_workflows,
+)
+from fluent_automation.local_ansys.diagnostics.registration import (
+    register_diagnostic_workflows,
+)
+from fluent_automation.local_ansys.registry import WorkflowRegistry
 
 
 def build_workflow_registry() -> WorkflowRegistry:
     registry = WorkflowRegistry()
     register_diagnostic_workflows(registry)
+    register_cgns_validation_workflows(registry)
     register_steel_filling_workflows(registry)
     register_example_workflows(registry)
     return registry
 ```
 
-不要让 `local_ansys.runner` 导入案例，也不要建立第二份 workflow 目录。
+新增注册函数时必须保留 catalog 中已有的所有注册调用。不要让 `local_ansys.runner` 导入案例，
+也不要建立第二份 workflow 目录。
 
 ## 10. 编写测试
 

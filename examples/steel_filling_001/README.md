@@ -35,7 +35,7 @@ job 格式和标准产物见
 
 - 几何、网格和模板：`examples/results/steel_filling_001/full_workflow/20260712_212118`。
 - 唯一保留且有效的 10 步结果：`examples/results/steel_filling_001/full_workflow/20260713_094213_runtime-validation`。
-- 受信 Runner 回归结果：`examples/results/trusted_jobs/20260713_145413_steel_filling`。
+- 最新受信 Runner 回归结果：`examples/results/trusted_jobs/20260713_run_root_isolation_steel_filling`。
 - 第 0、2、10 步液相总体积：`0`、`1.5879534e-6 m³`、`4.3644259e-6 m³`。
 - 最终 Flow Time：`0.01 s`。
 
