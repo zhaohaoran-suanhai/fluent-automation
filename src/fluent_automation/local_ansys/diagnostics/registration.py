@@ -28,7 +28,7 @@ def _run_doctor_workflow(context: WorkflowContext, *, mode: str) -> WorkflowResu
         config=FluentConfig.from_env(),
         mode=mode,
         level=2,
-        cwd=Path.cwd(),
+        cwd=context.run_root,
         report_path=launch_path,
     )
     doctor_path.write_text(

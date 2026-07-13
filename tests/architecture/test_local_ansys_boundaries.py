@@ -78,3 +78,17 @@ def test_production_code_does_not_import_legacy_package_routes() -> None:
                 offenders[path.as_posix()] = forbidden
 
     assert offenders == {}
+
+
+def test_registered_workflows_do_not_use_the_repository_as_fluent_cwd() -> None:
+    paths = [
+        *Path("src/fluent_automation/cases").rglob("*.py"),
+        Path("src/fluent_automation/local_ansys/diagnostics/registration.py"),
+    ]
+    offenders = [
+        path.as_posix()
+        for path in paths
+        if "cwd=Path.cwd()" in path.read_text(encoding="utf-8")
+    ]
+
+    assert offenders == []

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import fluent_automation.cases.steel_filling.workflow as steel_workflow
 from fluent_automation.cases.steel_filling.workflow import (
     acceptance_from_snapshots,
     capture_fluid_vof_snapshot,
@@ -9,6 +10,32 @@ from fluent_automation.cases.steel_filling.workflow import (
     solver_artifact_paths,
     summarize_vof,
 )
+from fluent_automation.local_ansys.config import FluentConfig
+
+
+def test_solver_launcher_uses_the_run_root_as_working_directory(
+    monkeypatch, tmp_path
+) -> None:
+    captured: dict[str, object] = {}
+    run_root = tmp_path / "run"
+    report_path = run_root / "evidence" / "launch_report.json"
+
+    monkeypatch.setattr(
+        steel_workflow.FluentConfig,
+        "from_env",
+        lambda: FluentConfig(),
+    )
+
+    def fake_launch(**kwargs):
+        captured.update(kwargs)
+        return object(), object()
+
+    monkeypatch.setattr(steel_workflow, "launch_fluent_session", fake_launch)
+
+    steel_workflow._launch_solver(run_root, report_path)
+
+    assert captured["cwd"] == run_root
+    assert captured["report_path"] == report_path
 
 
 class RecordingPatch:

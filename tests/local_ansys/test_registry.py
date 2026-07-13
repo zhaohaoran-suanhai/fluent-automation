@@ -119,6 +119,7 @@ def test_solver_doctor_adapter_writes_evidence(monkeypatch, tmp_path: Path) -> N
     assert result.acceptance == {"ok": True, "connected": True}
     assert captured["mode"] == "solver"
     assert captured["level"] == 2
+    assert captured["cwd"] == run_root
     doctor_report = run_root / "evidence" / "doctor.json"
     assert json.loads(doctor_report.read_text(encoding="utf-8"))["ok"] is True
 

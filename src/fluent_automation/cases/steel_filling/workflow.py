@@ -157,11 +157,11 @@ def solver_artifact_paths(run_root: Path, timestamp: str) -> dict[str, Path]:
     }
 
 
-def _launch_solver(report_path: Path | None = None):
+def _launch_solver(cwd: Path, report_path: Path | None = None):
     return launch_fluent_session(
         config=FluentConfig.from_env(),
         mode="solver",
-        cwd=Path.cwd(),
+        cwd=cwd,
         ui_mode="no_gui_or_graphics",
         start_timeout=60,
         report_path=report_path,
@@ -203,7 +203,7 @@ def run_steel_filling_solver(
         paths["initialized_base"].parent.mkdir(parents=True, exist_ok=True)
         transcript.parent.mkdir(parents=True, exist_ok=True)
 
-        session, launch_report = _launch_solver(launch_report_path)
+        session, launch_report = _launch_solver(run_root, launch_report_path)
         result["launch_kwargs"] = launch_report.launch_kwargs
         session.tui.file.start_transcript(transcript.as_posix())
         transcript_started = True
@@ -336,7 +336,7 @@ def audit_steel_filling_result(case_data: Path, output: Path) -> dict[str, objec
     output = output.resolve()
     validate_steel_filling_inputs(case_data=case_data)
     launch_report_path = output.with_name(f"{output.stem}_launch_report.json")
-    session, launch_report = _launch_solver(launch_report_path)
+    session, launch_report = _launch_solver(output.parent, launch_report_path)
     try:
         session.tui.file.read_case_data(case_data.as_posix())
         inlet = session.setup.boundary_conditions.velocity_inlet["inlet"]()
