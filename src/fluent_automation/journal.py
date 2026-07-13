@@ -17,7 +17,6 @@ def build_smoke_journal(transcript: Path | str = "examples/results/smoke_check.t
             f'/file/start-transcript "{transcript_path}"',
             "/report/system/proc-stats",
             "/file/stop-transcript",
-            "/exit yes",
             "",
         ]
     )
@@ -37,7 +36,6 @@ def build_mesh_check_journal(
             "/mesh/check",
             "/mesh/quality",
             "/file/stop-transcript",
-            "/exit yes",
             "",
         ]
     )

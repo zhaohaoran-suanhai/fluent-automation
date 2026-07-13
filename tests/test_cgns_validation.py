@@ -29,7 +29,7 @@ def test_build_cgns_mesh_import_journal_reads_cgns_and_checks_mesh():
     assert '/file/import/cgns/mesh "C:/cases/ANSYS_steadytest_001.cgns"' in journal
     assert "/mesh/check" in journal
     assert "/mesh/quality" in journal
-    assert "/exit yes" in journal
+    assert "/exit yes" not in journal
 
 
 def test_common_cgns_module_does_not_own_steadytest_defaults():
@@ -122,6 +122,42 @@ def test_create_validation_run_requires_input_for_real_fluent_run(tmp_path):
         assert "CGNS file was not found" in str(exc)
     else:
         raise AssertionError("Missing CGNS input should fail real validation runs")
+
+
+def test_create_validation_run_uses_unified_runtime_session_runner(tmp_path):
+    cgns = tmp_path / "ANSYS_steadytest_001.cgns"
+    cgns.write_text("placeholder", encoding="utf-8")
+    calls: list[tuple[Path, Path | None]] = []
+    result_root = tmp_path / "results"
+    transcript = result_root / "20260706_120000" / "validate_steadytest_001.trn"
+
+    def runtime_runner(journal, config, *, report_path=None):
+        calls.append((journal, report_path))
+        transcript.write_text(
+            "\n".join(
+                [
+                    '> /file/import/cgns/mesh "mesh.cgns"',
+                    "> /mesh/check",
+                    "Checking mesh...",
+                    "> /mesh/quality",
+                    "Mesh Quality:",
+                ]
+            ),
+            encoding="utf-8",
+        )
+        return 0
+
+    run = create_validation_run(
+        cgns_path=cgns,
+        output_root=result_root,
+        timestamp="20260706_120000",
+        config=FluentConfig(),
+        runner=runtime_runner,
+    )
+
+    assert calls == [(run.journal_path, run.result_dir / "launch_report.json")]
+    assert run.command[:3] == ["fluent_automation.runtime", "solver", "read-journal"]
+    assert "fluent.exe" not in " ".join(run.command).lower()
 
 
 def test_inspect_transcript_rejects_journal_execution_errors(tmp_path):

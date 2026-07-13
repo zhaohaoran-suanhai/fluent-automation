@@ -24,7 +24,9 @@ src/fluent_automation/
   cgns.py
   transcript.py
   config.py
-  run_journal.py
+  runtime/
+    launcher.py
+    journal.py
 
 examples/steadytest_001/
   README.md
@@ -44,7 +46,7 @@ examples/steadytest_001/
 - 生成 CGNS mesh import 的 journal 命令。
 - 生成 mesh check 和 mesh quality 的 journal 命令。
 - 检查 transcript 中的致命错误和验证命令是否完成。
-- 通过现有 journal runner 调用 Fluent。
+- 通过统一 runtime 启动 PyFluent 会话，并在会话内读取 journal。
 
 通用包不负责：
 

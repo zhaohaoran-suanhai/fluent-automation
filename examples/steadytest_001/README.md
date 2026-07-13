@@ -36,8 +36,8 @@ dry-run 只生成 journal 和 summary，不启动 Fluent，也不要求 CGNS 文
 
 ## 真实验证
 
-真实验证会检查 CGNS 文件是否存在，并调用 Fluent 导入网格、执行 `/mesh/check`
-和 `/mesh/quality`：
+真实验证会检查 CGNS 文件是否存在，通过统一 runtime 启动 Fluent 会话，再在会话内
+读取 journal、导入网格并执行 `/mesh/check` 和 `/mesh/quality`：
 
 ```powershell
 .\.venv\Scripts\python.exe .\examples\steadytest_001\run_validation.py --cgns "你的 CGNS 文件路径"
@@ -61,6 +61,7 @@ examples\results\steadytest_001\<timestamp>\
 
 - `validate_steadytest_001.jou`
 - `validate_steadytest_001.trn`
+- `launch_report.json`
 - `summary.json`
 
 `examples\results\` 默认不提交。

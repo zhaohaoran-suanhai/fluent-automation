@@ -26,6 +26,7 @@ class FluentConfig:
     dimension: str = "3ddp"
     processors: int = 4
     gui: bool = False
+    license_server: str | None = None
 
     @classmethod
     def from_env(cls, env_file: Path | None = None) -> FluentConfig:
@@ -40,6 +41,11 @@ class FluentConfig:
             dimension=os.getenv("FLUENT_DIMENSION", "3ddp"),
             processors=int(os.getenv("FLUENT_NPROCS", "4")),
             gui=_as_bool(os.getenv("FLUENT_GUI"), default=False),
+            license_server=(
+                os.getenv("FLUENT_LICENSE_SERVER")
+                or os.getenv("ANSYSLMD_LICENSE_FILE")
+                or None
+            ),
         )
 
     @property
@@ -58,10 +64,3 @@ class FluentConfig:
                 f"Fluent executable was not found: {self.fluent_exe}. "
                 "Update FLUENT_EXE in .env if Fluent is installed elsewhere."
             )
-
-    def journal_command(self, journal: Path) -> list[str]:
-        cmd = [str(self.fluent_exe), self.dimension]
-        if not self.gui:
-            cmd.append("-g")
-        cmd.extend([f"-t{self.processors}", "-i", str(journal)])
-        return cmd

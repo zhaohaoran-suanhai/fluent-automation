@@ -2,14 +2,12 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
-import ansys.fluent.core as pyfluent
-
 from fluent_automation.config import FluentConfig
-from fluent_automation.launch_pyfluent import launch_kwargs
+from fluent_automation.runtime.launcher import close_fluent_session, launch_fluent_session
 
 
 def call_command(command, **kwargs):
@@ -27,16 +25,12 @@ def main() -> int:
     args = parser.parse_args()
 
     base_config = FluentConfig.from_env()
-    config = type(base_config)(
-        fluent_exe=base_config.fluent_exe,
-        version=base_config.version,
+    config = replace(
+        base_config,
         dimension="2ddp",
         processors=args.processors or base_config.processors,
         gui=False,
     )
-    awp_root = config.awp_root
-    if awp_root is not None:
-        os.environ.setdefault("AWP_ROOT241", str(awp_root))
 
     mesh = Path("examples/cases/lid_driven_cavity.msh").resolve()
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -45,10 +39,6 @@ def main() -> int:
 
     summary_path = result_dir / "summary.json"
     case_data_path = result_dir / "lid_driven_cavity.cas.h5"
-
-    kwargs = launch_kwargs(config)
-    kwargs["start_transcript"] = True
-    kwargs["cleanup_on_exit"] = True
 
     summary = {
         "ok": False,
@@ -60,7 +50,14 @@ def main() -> int:
         "error": None,
     }
 
-    session = pyfluent.launch_fluent(**kwargs)
+    launch_report_path = result_dir / "launch_report.json"
+    session, launch_report = launch_fluent_session(
+        config=config,
+        mode="solver",
+        cwd=Path.cwd(),
+        extra_launch_kwargs={"start_transcript": True, "cleanup_on_exit": True},
+        report_path=launch_report_path,
+    )
     try:
         session.file.read_case(file_name=str(mesh))
 
@@ -83,7 +80,7 @@ def main() -> int:
         summary["error"] = repr(exc)
     finally:
         summary_path.write_text(json.dumps(summary, indent=2, default=str), encoding="utf-8")
-        session.exit()
+        close_fluent_session(session, launch_report, report_path=launch_report_path)
 
     print(json.dumps(summary, indent=2, default=str), flush=True)
     return 0 if summary["ok"] else 1

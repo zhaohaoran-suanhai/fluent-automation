@@ -10,7 +10,10 @@ from pathlib import Path
 
 from fluent_automation.cgns import build_cgns_mesh_import_journal
 from fluent_automation.config import FluentConfig
-from fluent_automation.run_journal import run_journal
+from fluent_automation.runtime.journal import (
+    run_journal_in_session,
+    runtime_execution_descriptor,
+)
 from fluent_automation.transcript import TranscriptInspection, inspect_validation_transcript
 
 STEADYTEST_CGNS_ENV = "STEADYTEST_001_CGNS"
@@ -20,7 +23,7 @@ JOURNAL_NAME = "validate_steadytest_001.jou"
 SUMMARY_NAME = "summary.json"
 TRANSCRIPT_NAME = "validate_steadytest_001.trn"
 
-JournalRunner = Callable[[Path, FluentConfig, bool], int]
+JournalRunner = Callable[..., int]
 
 
 @dataclass(frozen=True)
@@ -95,7 +98,7 @@ def create_validation_run(
     timestamp: str | None = None,
     config: FluentConfig | None = None,
     dry_run: bool = False,
-    runner: JournalRunner = run_journal,
+    runner: JournalRunner = run_journal_in_session,
 ) -> ValidationRun:
     cgns = Path(cgns_path).resolve() if cgns_path is not None else default_cgns_path().resolve()
     if not dry_run and not cgns.exists():
@@ -110,14 +113,19 @@ def create_validation_run(
     journal_path = result_dir / JOURNAL_NAME
     transcript_path = result_dir / TRANSCRIPT_NAME
     summary_path = result_dir / SUMMARY_NAME
+    launch_report_path = result_dir / "launch_report.json"
 
     journal_path.write_text(
         build_cgns_mesh_import_journal(cgns, transcript_path),
         encoding="utf-8",
     )
 
-    command = config.journal_command(journal_path)
-    return_code = 0 if dry_run else runner(journal_path, config, False)
+    command = runtime_execution_descriptor(journal_path)
+    return_code = (
+        0
+        if dry_run
+        else runner(journal_path, config, report_path=launch_report_path)
+    )
     transcript_inspection = None if dry_run else inspect_validation_transcript(transcript_path)
 
     run = ValidationRun(

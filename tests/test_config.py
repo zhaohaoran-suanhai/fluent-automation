@@ -70,6 +70,7 @@ def test_config_from_env_file(tmp_path, monkeypatch):
                 "FLUENT_DIMENSION=2ddp",
                 "FLUENT_NPROCS=2",
                 "FLUENT_GUI=true",
+                "FLUENT_LICENSE_SERVER=configured-license-source",
             ]
         ),
         encoding="utf-8",
@@ -82,22 +83,4 @@ def test_config_from_env_file(tmp_path, monkeypatch):
     assert config.dimension == "2ddp"
     assert config.processors == 2
     assert config.gui is True
-
-
-def test_journal_command_uses_batch_flags():
-    config = FluentConfig(fluent_exe=Path("fluent.exe"), processors=8, gui=False)
-
-    assert config.journal_command(Path("run.jou")) == [
-        "fluent.exe",
-        "3ddp",
-        "-g",
-        "-t8",
-        "-i",
-        "run.jou",
-    ]
-
-
-def test_journal_command_supports_2d_dimension():
-    config = FluentConfig(fluent_exe=Path("fluent.exe"), dimension="2ddp", processors=2, gui=False)
-
-    assert config.journal_command(Path("run.jou"))[:4] == ["fluent.exe", "2ddp", "-g", "-t2"]
+    assert config.license_server == "configured-license-source"
