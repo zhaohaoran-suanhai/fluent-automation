@@ -1,0 +1,94 @@
+# 本地仿真结果目录
+
+`examples/results/` 是本仓库唯一的本机仿真结果根目录。真实 Ansys 任务产生的 job 快照、
+启动证据、网格、case/data、报告和可视化产物统一写入这里，避免污染仓库根目录或算例源码目录。
+
+除本 README 和 `.gitkeep` 外，本目录默认被 Git 忽略。不要使用 `git add -f` 提交大型网格、
+case/data、本机绝对路径、日志或许可证相关内容。
+
+## 目录职责
+
+```text
+examples/results/
+├── README.md                 本目录约定
+├── jobs/                     本机 job JSON 和 Runner 结果指针
+├── trusted_jobs/             通过受信 Runner 执行的诊断与回归证据
+└── <case_id>/                算例专属输入副本、阶段产物和正式结果
+```
+
+- `jobs/`：保存传给唯一 Runner 的结构化 job JSON，以及 Runner 写回的
+  `*.result.json` 指针。job 可能包含本机绝对路径，因此默认不提交。
+- `trusted_jobs/`：保存 Solver/Meshing Doctor、最小闭环和物理回归结果，用于证明本机 Ansys、
+  统一启动层和具体 workflow 可以协同工作。它不是源码目录，也不是待执行任务队列。
+- `<case_id>/`：保存某个算例的几何工作副本、网格基线、求解结果、后处理和阶段证据。
+  这里的源文件副本只用于复现与审计，不能成为用户原始几何或工程文件的唯一副本。
+
+## 唯一执行入口
+
+Windows 上的真实 Ansys 任务只通过以下入口执行：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File `
+  .\scripts\windows\run-ansys-job.ps1 `
+  -Job .\examples\results\jobs\<job-name>.json
+```
+
+job 的 `output_root` 必须满足以下条件：
+
+- 位于本机策略允许的 `examples/results/` 下；
+- 使用语义清晰且唯一的新目录名；
+- 运行前尚不存在，不能覆盖或复用历史运行目录；
+- 不接受任意 Python、Shell、exe、工作目录或环境变量字典。
+
+推荐使用 `<YYYYMMDD_HHMMSS>_<purpose>` 或同等明确的唯一名称。具体算例只选择已注册的
+workflow，不得自行实现第二条 Fluent 启动路线。
+
+## 标准运行产物
+
+受信 Runner 创建的运行目录通常包含：
+
+| 路径 | 作用 |
+|---|---|
+| `job.json` | 本次 job 的规范化快照 |
+| `checkpoint.json` | 当前或最终阶段、成功状态和关键产物索引 |
+| `acceptance.json` | workflow 的网格或物理验收结果 |
+| `process_audit.json` | 本次归属进程、自然退出和残留进程审计 |
+| `evidence/launch_report.json` | Fluent 版本、模式、核数、工作目录和连接状态 |
+| `evidence/` | transcript、阶段检查点和详细验收证据 |
+| `artifacts/` | 网格、导出文件和通用 workflow 产物 |
+| `solver/` | 初始化及关键时间步的 case/data |
+| `postprocess/` | CSV、图片和其他可视化结果 |
+
+Fluent 根据模板自动生成的相对路径文件也必须留在本次运行目录中。例如报告 `.out`、自动
+transcript 和清理辅助文件不应出现在仓库根目录。报告定义无效时，其文件只能作为诊断证据，
+不能代替 `acceptance.json` 中的明确物理验收。
+
+## 验收与保留规则
+
+进程退出码为 0 不能单独证明仿真有效。保留为基准的结果至少应检查：
+
+- `checkpoint.json` 的 `ok` 为 `true` 且阶段为 `complete`；
+- `acceptance.json` 中的网格或物理门禁全部通过；
+- `process_audit.json` 中本次归属的 `remaining_pids` 为空；
+- 关键网格、case/data 或报告实际存在且大小合理；
+- 必要时在独立新会话中重新读取最终产物。
+
+本目录默认采用 append-only 语义：不覆盖、不复用，也不由脚本自动删除成功或失败证据。
+只有在用户明确授权整理时才能清理，并且必须先完成以下检查：
+
+1. 确认没有正在使用目标文件的 Ansys、Fluent、Meshing、SpaceClaim 或 Workbench 进程；
+2. 检查保留的 job、文档和脚本没有引用待删除路径；
+3. 保留当前输入基线、最新有效 Meshing/Solver 回归和必要的 Doctor 证据；
+4. 优先删除已被新结果取代的重复 case/data、失败路线、过时 smoke 结果和失去对应运行目录的 job；
+5. 清理后重新核对 acceptance、引用完整性、目录大小和 Git 状态。
+
+## 禁止存放的内容
+
+- 许可证文件、登录令牌、账号密码或其他密钥；
+- 用户原始几何、Workbench 工程或 SpaceClaim 文件的唯一副本；
+- 与算例和运行证据无关的人工临时文件；
+- 仓库级启动脚本、通用 Python 模块或需要提交的正式文档；
+- 为绕过唯一 Runner 而创建的 journal、批处理或第二套启动器。
+
+需要提交的算例代码放在 `src/fluent_automation/cases/<case_name>/`，操作指南放在 `docs/guides/`，
+Windows 包装脚本放在 `scripts/windows/`。本目录只保存本机运行输入副本、运行证据和仿真产物。

@@ -26,12 +26,14 @@
 完成了以下宿主实测：
 
 - Solver Doctor 和 Meshing Doctor 均连接到 Ansys Fluent 2024 R1；
-- Meshing 完成网格读入、`check_mesh` 和 4,210,050 字节网格写出；
+- Meshing 完成几何导入、表面/体网格生成、网格检查和 4,210,077 字节网格写出；
 - 读取模板 case 并 Replace Mesh；
 - 第 0、2、10 步物理门禁全部通过；
 - 独立新会话重读最终 case/data 成功；
 - 所有任务的本次归属残留 PID 均为 0；
-- 运行证据位于 `examples/results/trusted_jobs/20260713_145413_*`。
+- Solver Doctor、Meshing Doctor、完整 Meshing 和 Solver 证据统一位于
+  `examples/results/trusted_jobs/`。具体批次是本机数据且默认不提交；目录职责和清理规则见
+  [`examples/results/README.md`](../../examples/results/README.md)。
 
 同一个 Doctor job 在 Agent 受限环境中被写探针提前阻断，没有新建 Ansys 进程；在固定宿主
 入口中则正常连接。这证明此前反复出现的启动失败来自 `%APPDATA%\Ansys` 运行目录写权限，
@@ -234,7 +236,7 @@ PyFluent `session.exit()` 返回后仍可能残留启动包装进程。通用实
 - `%APPDATA%\Ansys`、`%TEMP%\.ansys` 和输出目录写探针；
 - 单实例锁、启动前后进程快照、归属判断和安全清理；
 - `scripts/windows/run-ansys-job.ps1` 唯一宿主入口；
-- Solver/Meshing Doctor、Meshing round-trip、钢水求解和重载审计；
+- Solver/Meshing Doctor、Meshing round-trip、CGNS 验证、钢水完整 Meshing、求解和重载审计；
 - 标准 `LaunchReport`、checkpoint、acceptance 和 process audit；
 - 架构测试会阻止直接 PyFluent 调用、直接进程启动和第二个 Windows Ansys 入口。
 

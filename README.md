@@ -110,6 +110,8 @@ Copy-Item .\config\ansys-runner.example.json .\config\ansys-runner.local.json
 
 完整配置、job 范例、错误分类和产物说明见
 [`docs/guides/ansys-trusted-job-runner.md`](docs/guides/ansys-trusted-job-runner.md)。
+本机结果目录的分区、标准文件、保留和清理规则见
+[`examples/results/README.md`](examples/results/README.md)。
 
 固定 PowerShell 脚本内部只调用 `fluent_automation.cli.ansys_job`。这是内部实现目标，
 日常使用仍只执行上面的 PowerShell 命令，不直接启动 Fluent 或案例 Python 文件。
@@ -127,7 +129,7 @@ Copy-Item .\config\ansys-runner.example.json .\config\ansys-runner.local.json
 | `steel_filling.reload_audit` | Solver | 最终 case/data 独立重载审计 |
 
 2026-07-13 的宿主实测结果：Solver 与 Meshing 均连接到 `Ansys Fluent 2024 R1`；
-Meshing round-trip 输出 4,210,050 字节网格；钢水第 0 步最大液相 VOF 为 0，
+钢水完整 Meshing 输出 4,210,077 字节网格；钢水第 0 步最大液相 VOF 为 0，
 第 2 步有 40 个界面单元，第 10 步液相体积为 `4.364425891e-06 m³`；所有任务残留
 进程审计均为 0。
 

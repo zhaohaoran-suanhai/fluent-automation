@@ -60,32 +60,33 @@
 
 ## 4. 标准运行目录
 
+目录协议的规范来源是 [`examples/results/README.md`](../../examples/results/README.md)。Runner
+要求 job 放在 `jobs/`，并为每次任务创建一个全新的 `run_root`：
+
 ```text
-examples/results/<case_id>/<timestamp>/
-├─ input/
-│  └─ source file copies
-├─ geometry/
-│  ├─ cleaned_geometry.*
-│  └─ geometry_manifest.json
-├─ meshing/
-│  ├─ final_mesh.msh.h5
-│  └─ mesh_manifest.json
-├─ solver/
-│  ├─ initialized.cas.h5
-│  ├─ initialized.dat.h5
-│  ├─ short-run.cas.h5
-│  ├─ short-run.dat.h5
-│  ├─ final.cas.h5
-│  └─ final.dat.h5
-└─ evidence/
-   ├─ launch_report.json
-   ├─ checkpoint.json
-   ├─ acceptance.json
-   ├─ reload_audit.json
-   └─ transcripts/
+examples/results/
+├─ jobs/
+│  ├─ <job-name>.json
+│  └─ <job-name>.result.json
+├─ trusted_jobs/<unique-run>/
+│  ├─ job.json
+│  ├─ checkpoint.json
+│  ├─ acceptance.json
+│  ├─ process_audit.json
+│  ├─ logs/
+│  ├─ evidence/
+│  │  ├─ launch_report.json
+│  │  └─ <workflow-specific evidence>
+│  ├─ artifacts/
+│  ├─ solver/                  可选，保存 case/data
+│  └─ postprocess/             可选，保存 CSV 和可视化
+└─ <case_id>/                  算例输入副本、阶段基线和正式结果
 ```
 
-大型运行产物放在被 Git 忽略的 `examples/results/`，仓库只保存脚本、文档、配置模板和小型测试数据。
+`checkpoint.json`、`acceptance.json` 和 `process_audit.json` 是 Runner 根级产物，不放在
+`evidence/`。案例可以在 `evidence/` 下增加阶段 checkpoint、转录和重载审计，但不能改变
+Runner 根级协议。大型运行产物默认被 Git 忽略；仓库只提交 README、脚本、文档、配置模板
+和小型测试数据。
 
 ## 5. 阶段门禁定义
 
@@ -189,25 +190,31 @@ examples/results/<case_id>/<timestamp>/
 | 延长 | 液相总体积增加 | 压降和质量不平衡趋稳 | 热侧与冷侧换热量接近 |
 | 最终 | Flow Time、VOF、液相体积 | 压降、流量分布、质量守恒 | 出口温度、换热量、能量守恒、压降 |
 
-## 7. 推荐的算例接口
+## 7. 当前算例接口与未来阶段协议
 
-以下是待实现的目标接口，不代表当前已经存在：
+当前可用的接入接口是 `WorkflowSpec`、`WorkflowContext`、`WorkflowResult` 和
+`WorkflowRegistry`。每个案例在自己的 `registration.py` 中声明严格 mode、输入和参数字段，
+handler 再用 `context.run_root` 编排案例阶段：
 
 ```python
-class FluentCaseWorkflow:
-    def geometry_gate(self) -> dict: ...
-    def mesh_gate(self, session) -> dict: ...
-    def setup_physics(self, session) -> None: ...
-    def initialize(self, session) -> dict: ...
-    def run_short_stage(self, session) -> dict: ...
-    def accept_short_stage(self, evidence: dict) -> bool: ...
-    def run_extended_stage(self, session) -> dict: ...
-    def accept_final(self, evidence: dict) -> bool: ...
+WorkflowSpec(
+    name="example_case.solve",
+    application="fluent",
+    mode="solver",
+    input_fields=frozenset({"input_case"}),
+    parameter_fields=frozenset({"iterations"}),
+    handler=run_example_workflow,
+    validator=validate_example_job,
+)
 ```
 
-通用 runner 负责依次调用，并在任何返回 false 或异常时停止。
+Runner 负责 job/policy 校验、运行目录、权限探针、进程审计和根级产物；案例 handler 负责
+物理阶段和硬验收。将 geometry/mesh/setup/initialize/short/extended/reload 进一步抽象为统一
+`FluentCaseWorkflow` 阶段协议仍是未来工作，当前不得假设该类已经存在。
 
 ## 8. 新案例最小配置
+
+下面的 YAML 是需求澄清清单，不是 Runner 接受的配置格式，也不能作为第二套 job schema：
 
 ```yaml
 case_id: example_case
@@ -275,6 +282,15 @@ acceptance:
 
 ## 11. 当前实现状态
 
-当前已经实现统一启动适配层、Level 0–2 Doctor、标准启动报告、通用 `WorkflowArtifacts` 和原子 checkpoint 写入。钢水案例已经迁移到统一 launcher，并验证完整阶段结构。
+当前已经实现：
 
-尚未实现通用 `FluentCaseWorkflow` runner 和案例插件接口；目前各算例仍自行编排物理设置和阶段调用。后续实现 runner 时应继续以本文为测试和代码评审依据，不能把钢水 VOF 参数上移到通用层。
+- `local_ansys.launcher` 唯一 Fluent 会话入口；
+- 固定 PowerShell Runner、严格 job/policy、权限探针、单实例锁和进程归属审计；
+- `WorkflowRegistry`、`WorkflowSpec`、`WorkflowContext` 和 `WorkflowResult` 注册接口；
+- Solver/Meshing Doctor、Meshing round-trip、CGNS 验证；
+- 钢水 `.scdoc` 到体网格、0/2/10 步求解和独立重载 workflow；
+- 根级 checkpoint、acceptance、process audit 和 workflow 专属 evidence。
+
+尚未实现通用 `FluentCaseWorkflow` 阶段编排器、SpaceClaim 受信适配器和 Workbench 受信
+适配器。目前各案例仍自行编排物理阶段；后续抽象不能把钢水 VOF 参数或某个换热器的几何
+语义上移到通用层。

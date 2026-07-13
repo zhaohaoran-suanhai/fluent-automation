@@ -7,6 +7,8 @@
 - Fluent Solver 启动检查；
 - Fluent Meshing 启动检查；
 - 已有 `.msh.h5` 的 Meshing 读入、检查和写出；
+- `.cgns` 网格的 Solver 导入与质量转录验证；
+- 已核对 `.scdoc` 的钢水 Watertight Geometry 表面/体网格生成；
 - 钢水充型 0/2/10 步回归；
 - 钢水最终 case/data 的独立重载审计。
 
@@ -170,13 +172,6 @@ doctor.meshing: mode=meshing, inputs={}, parameters={level}
 fluent_meshing.smoke: mode=meshing, inputs={mesh}, parameters={}
 ```
 
-CGNS 网格验证和钢水体网格：
-
-```text
-cgns_validation.validate: mode=solver, inputs={cgns}, parameters={}
-steel_filling.mesh: mode=meshing, inputs={geometry}, parameters={}
-```
-
 输入必须是存在的 `.msh.h5`。工作流执行：
 
 1. 在 Meshing 模式读入网格；
@@ -187,7 +182,33 @@ steel_filling.mesh: mode=meshing, inputs={geometry}, parameters={}
 注意：Solver 模式的检查 API 是 `mesh.check()`，Meshing 模式是 `mesh.check_mesh()`；两者
 不能混用。
 
-### 7.3 钢水求解
+### 7.3 CGNS 网格验证
+
+```text
+cgns_validation.validate: mode=solver, inputs={cgns}, parameters={}
+```
+
+输入必须是存在的 `.cgns`。工作流以单进程 Solver 启动，在 `artifacts/` 生成受控 journal，
+读取 CGNS 网格并把 Mesh Check/质量输出写入 `evidence/validate-cgns.trn`。成功条件是转录中
+出现网格检查和质量信息，且没有失败标记；它不执行物理求解。
+
+### 7.4 钢水体网格
+
+```text
+steel_filling.mesh: mode=meshing, inputs={geometry}, parameters={}
+```
+
+输入必须是已核对的 `.scdoc`。当前工作流固定执行：
+
+1. 初始化 Watertight Geometry workflow，并按 `mm` 导入几何和 Named Selections；
+2. 删除已确认仅用于 sizing 的 BOI 辅助体，生成表面网格；
+3. 按“only fluid regions with no voids”创建区域；
+4. 只对流体区生成 tetrahedral 体网格；
+5. 写出 `artifacts/steel-filling.msh.h5` 和 Meshing checkpoint。
+
+几何角色、BOI 名称、尺寸和流体域判断属于钢水案例，不得上移到通用 Meshing smoke。
+
+### 7.5 钢水求解
 
 ```text
 steel_filling.solve:
@@ -212,7 +233,7 @@ steel_filling.solve:
 
 不得把整个流体域初始化成液相 1，也不得修改流体域角色来“让网格通过”。
 
-### 7.4 钢水重载审计
+### 7.6 钢水重载审计
 
 ```text
 steel_filling.reload_audit:
@@ -233,6 +254,9 @@ steel_filling.reload_audit:
 被误判为求解失败。
 
 ## 8. 标准产物
+
+结果根目录、子目录职责、保留和清理协议统一见
+[`examples/results/README.md`](../../examples/results/README.md)。
 
 成功运行目录至少包含：
 
@@ -296,7 +320,7 @@ step 2 interface cells      = 40
 step 2 liquid volume        = 1.5879534486698571e-06 m³
 step 10 liquid volume       = 4.3644258913672075e-06 m³
 inlet liquid VOF            = 1
-Meshing round-trip bytes    = 4210050
+steel_filling.mesh bytes    = 4210077
 remaining owned PIDs        = []
 ```
 

@@ -22,6 +22,7 @@ examples/**/input/**
 !examples/**/input/.gitkeep
 examples/results/**
 !examples/results/.gitkeep
+!examples/results/README.md
 /.sab
 /FM_*/
 /*.out
