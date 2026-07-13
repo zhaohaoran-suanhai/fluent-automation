@@ -19,23 +19,35 @@
 
 因此，本机自动化的默认结论应是：**安装和许可证至少存在一条已验证可用路径；新的自动化必须先复用这条路径，不能从另一条启动方式重新猜测。**
 
-### 2026-07-13 统一运行层实测
+### 2026-07-13 受信 Runner 实测
 
-统一 `runtime.launcher` 投入使用后，钢水案例通过同一 `.env` 配置完成了新的 4 进程真实运行：
+统一 `fluent_automation.local_ansys.launcher`、`fluent_automation.local_ansys.runner` 和
+`fluent_automation.cli.ansys_job` 投入使用后，通过唯一固定 PowerShell 入口
+完成了以下宿主实测：
 
-- 成功连接 Ansys Fluent 2024 R1；
+- Solver Doctor 和 Meshing Doctor 均连接到 Ansys Fluent 2024 R1；
+- Meshing 完成网格读入、`check_mesh` 和 4,210,050 字节网格写出；
 - 读取模板 case 并 Replace Mesh；
 - 第 0、2、10 步物理门禁全部通过；
 - 独立新会话重读最终 case/data 成功；
-- 运行证据位于 `examples/results/steel_filling_001/full_workflow/20260713_094213_runtime-validation`。
+- 所有任务的本次归属残留 PID 均为 0；
+- 运行证据位于 `examples/results/trusted_jobs/20260713_145413_*`。
 
-本次也确认 `session.exit()` 正常返回不代表 Windows 包装进程一定消失，因此进程残留审计仍是独立的后续任务。
+同一个 Doctor job 在 Agent 受限环境中被写探针提前阻断，没有新建 Ansys 进程；在固定宿主
+入口中则正常连接。这证明此前反复出现的启动失败来自 `%APPDATA%\Ansys` 运行目录写权限，
+不能据此判断许可证失效。
 
 ## 3. 启动路线优先级
 
-### 3.1 自动化唯一推荐路线：PyFluent
+### 3.1 自动化唯一推荐路线：受信 Job Runner + PyFluent
 
-自动化算例统一通过仓库启动适配层调用 `ansys.fluent.core.launch_fluent()`。当前已验证参数包括：
+Agent 或用户只调用 `scripts/windows/run-ansys-job.ps1 -Job <path>`。Runner 先验证结构化
+job、本机策略、运行目录写权限和单实例锁，再由工作流通过仓库启动适配层调用
+`ansys.fluent.core.launch_fluent()`。详细操作见
+[`ansys-trusted-job-runner.md`](ansys-trusted-job-runner.md)。当前已验证参数包括：
+
+需要把已有 PyFluent 求解脚本接入这条路线时，按
+[`integrating-pyfluent-case.md`](integrating-pyfluent-case.md) 拆分并注册案例 workflow。
 
 ```text
 product_version = 24.1.0
@@ -64,7 +76,7 @@ fluent.exe 3ddp -g -t4 -i case.jou
 ```
 
 原因不是 journal 本身不可用，而是该进程会形成另一套环境传播、许可选择、超时和退出
-逻辑。Journal 文件需要运行时，由统一 PyFluent runtime 建立会话，再通过
+逻辑。Journal 文件需要运行时，由统一 `fluent_automation.local_ansys` 启动层建立会话，再通过
 `/file/read-journal` 在会话内执行。
 
 ## 4. 配置来源
@@ -215,18 +227,25 @@ PyFluent `session.exit()` 返回后仍可能残留启动包装进程。通用实
 当前仓库已经实现：
 
 - `FluentConfig`；
-- `runtime.launcher.launch_fluent_session()` 唯一启动适配层；
-- `runtime.preflight` Level 0/1；
-- `runtime.doctor` Level 0/1/2；
-- 标准 `LaunchReport` 和启动错误分类；
-- `fluent-doctor`、`fluent-preflight` Python CLI；
-- `scripts/windows/fluent-doctor.ps1` PowerShell 包装；
-- 钢水 Solver/Meshing/审计脚本和 cavity 脚本均已迁移到统一 launcher；
-- 架构测试会阻止应用代码重新直接调用 `pyfluent.launch_fluent()`。
+- `fluent_automation.local_ansys.launcher.launch_fluent_session()` 唯一启动适配层；
+- `fluent_automation.local_ansys.diagnostics.preflight` Level 0/1；
+- `fluent_automation.local_ansys.diagnostics.doctor` 的 Level 0/1 静态 CLI，Level 2 只由注册 workflow 调用；
+- 严格 Job Schema、本机路径策略和 workflow 注册表；
+- `%APPDATA%\Ansys`、`%TEMP%\.ansys` 和输出目录写探针；
+- 单实例锁、启动前后进程快照、归属判断和安全清理；
+- `scripts/windows/run-ansys-job.ps1` 唯一宿主入口；
+- Solver/Meshing Doctor、Meshing round-trip、钢水求解和重载审计；
+- 标准 `LaunchReport`、checkpoint、acceptance 和 process audit；
+- 架构测试会阻止直接 PyFluent 调用、直接进程启动和第二个 Windows Ansys 入口。
 
 尚待实现：
 
-- Doctor Level 3 已知小算例读取检查；
-- 会话级残留进程审计。
+- SpaceClaim 受信适配器；
+- Workbench 受信适配器；
+- 其他算例经测试后的显式 workflow 注册。
 
-新算例应直接调用统一 launcher，不应复制钢水案例代码，也不应重新创建直接 CLI 启动器。
+新算例应增加可测试的 workflow 并进入注册表，不应复制钢水案例代码，也不应重新创建直接
+CLI 或 PowerShell 启动器。
+
+当前文档以 `fluent_automation.local_ansys` 为规范路径；历史计划中的 `runtime.*` 名称仅记录
+当时实现，不是新增代码位置。

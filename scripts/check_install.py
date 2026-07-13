@@ -3,7 +3,7 @@ from __future__ import annotations
 import importlib.metadata
 import sys
 
-from fluent_automation.config import FluentConfig
+from fluent_automation.local_ansys.config import FluentConfig
 
 CHECKED_PACKAGES = (
     "ansys-fluent-core",

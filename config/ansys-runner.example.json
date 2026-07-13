@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "ansys_install_roots": ["D:/path/to/ANSYS Inc"],
+  "input_roots": [
+    "C:/path/to/fluent-automation",
+    "C:/Users/USER/Downloads"
+  ],
+  "output_root": "C:/path/to/fluent-automation/examples/results",
+  "max_concurrent_jobs": 1,
+  "process_exit_grace_seconds": 15,
+  "allow_owned_process_cleanup": true
+}

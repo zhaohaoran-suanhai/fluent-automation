@@ -196,27 +196,42 @@ session.solution.initialization.patch.calculate_patch(
 
 已验证基准：最大 liquid VOF `1`，界面单元 22，液相总体积 `4.3644259e-6 m³`。
 
-## 13. 推荐脚本命令
+## 13. 推荐 job
 
-```powershell
-$stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
-$run = "examples\results\steel_filling_001\full_workflow\${stamp}"
-
-& .\.venv\Scripts\python.exe examples\steel_filling_001\run_solver.py `
-  --template-case examples\results\steel_filling_001\full_workflow\20260712_212118\solver\template-v241.cas.h5 `
-  --mesh examples\results\steel_filling_001\full_workflow\20260712_212118\meshing\steel-filling-new.msh.h5 `
-  --run-root $run `
-  --iterations 20
+```json
+{
+  "schema_version": 1,
+  "application": "fluent",
+  "mode": "solver",
+  "workflow": "steel_filling.solve",
+  "inputs": {
+    "template_case": "<allowed-input-root>/template-v241.cas.h5",
+    "mesh": "<allowed-input-root>/steel-filling.msh.h5"
+  },
+  "output_root": "<results-root>/UNIQUE_steel_solve",
+  "parameters": {"iterations": 20}
+}
 ```
 
-脚本在每个阶段更新 `evidence/solver_checkpoint.json`。任一门禁失败时返回非零退出码并停止。
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File `
+  .\scripts\windows\run-ansys-job.ps1 -Job <job-json>
+```
+
+workflow 在每个阶段更新 `evidence/solver_checkpoint.json`。任一门禁失败时返回非零退出码并停止。
 
 ## 14. 重新读取审计
 
-```powershell
-& .\.venv\Scripts\python.exe examples\steel_filling_001\inspect_solver_result.py `
-  --case-data "$run\solver\steel-filling-step-00010.cas.h5" `
-  --output "$run\evidence\reload_audit.json"
+```json
+{
+  "schema_version": 1,
+  "application": "fluent",
+  "mode": "solver",
+  "workflow": "steel_filling.reload_audit",
+  "inputs": {"case_data": "<results-root>/UNIQUE_steel_solve/solver/steel-filling-step-00010.cas.h5"},
+  "output_root": "<results-root>/UNIQUE_steel_reload_audit",
+  "parameters": {}
+}
 ```
 
 重读结果必须确认：

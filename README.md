@@ -1,31 +1,46 @@
 # Fluent Automation
 
-这是一个用于 Ansys Fluent 2024 R1 的 Python 自动化项目。本机 Solver/Meshing
-自动化只有一个启动入口：`fluent_automation.runtime` 通过 PyFluent 启动并管理
-会话。Journal/TUI 只能在该受控会话内执行操作；应用脚本不得直接启动 `fluent.exe`。
+这是一个用于 Ansys Fluent 2024 R1 的本机自动化项目。真实 Ansys 任务只有一个宿主执行入口：
+`scripts/windows/run-ansys-job.ps1`。它只接收一个受约束的 job JSON，再由
+`fluent_automation.cli.ansys_job` 组合工作流目录，并由
+`fluent_automation.local_ansys.runner` 完成权限预检、工作流分派、进程审计和结果验收。
+Journal/TUI 只能在受控 PyFluent 会话内执行；应用脚本不得直接启动 `fluent.exe`。
 
 ## 项目结构
 
 ```text
-src/fluent_automation/      通用 Fluent 自动化能力
+src/fluent_automation/local_ansys/ 本机 Ansys 配置、启动、Runner、诊断和进程审计
+src/fluent_automation/cases/       工程算例的几何、网格、物理语义与验收
+src/fluent_automation/workflow_catalog.py 唯一 workflow 组合根
+src/fluent_automation/cli/         内部 Python CLI 组合入口
 examples/cases/             可提交的小型示例网格
 examples/journals/          可提交的示例 journal
 examples/steadytest_001/    独立 CGNS 算例封装
 examples/steel_filling_001/ 已验证的钢水充型完整流程
 examples/results/           本地运行结果，默认不提交
+config/                     可提交的策略示例；本机策略默认不提交
+scripts/windows/            唯一受信 PowerShell 入口
 docs/designs/               中文设计文档
 docs/guides/                中文操作指南和防错手册
 docs/plans/                 中文实施计划
+AGENTS.md                    新 AI 会话自动读取的强制工作约定
 ```
 
-通用能力放在 `src/fluent_automation`，具体算例放在 `examples`。只有确认可被多个
-算例复用的能力才上移到通用包。
+本机 Ansys 执行能力只放在 `fluent_automation.local_ansys`，工程逻辑只放在
+`fluent_automation.cases.<case_name>`；`examples` 保存操作手册和 job 示例。依赖方向固定为：
+
+```text
+local_ansys <- cases
+local_ansys + cases <- workflow_catalog <- cli
+```
+
+仓库不保留旧导入路径兼容包；调用方必须直接使用上述实际职责模块。
 
 ### 脚本组织约定
 
 - 可复用的核心逻辑必须放在 `src/fluent_automation/`，不能复制到入口脚本中。
 - 跨平台 Python 入口脚本放在 `scripts/`。
-- PowerShell、CMD 等 Windows 专用包装脚本放在 `scripts/windows/`。
+- Windows 真实 Ansys 任务只允许使用 `scripts/windows/run-ansys-job.ps1`。
 - Windows 包装脚本只负责参数传递、环境检查和调用 Python 入口，不得自行实现或复制
   Fluent 启动、许可证选择、超时及会话退出逻辑。
 - 不新建含义模糊的根目录 `tools/`；如果以后增加其他平台的包装脚本，按平台建立
@@ -55,7 +70,7 @@ FLUENT_EXE=你的 Fluent 可执行文件路径
 
 `.env` 是本机配置文件，默认不会提交。
 
-## 唯一 Fluent 启动入口
+## 唯一 Ansys 任务入口
 
 PyFluent 是 Ansys 官方 Python 接口。由于本项目面向 Fluent 2024 R1，依赖固定为：
 
@@ -63,50 +78,66 @@ PyFluent 是 Ansys 官方 Python 接口。由于本项目面向 Fluent 2024 R1�
 ansys-fluent-core==0.37.0
 ```
 
-检查统一启动参数：
+不启动 Fluent 的静态检查：
 
 ```powershell
-python -m fluent_automation.launch_pyfluent --dry-run
+python -m fluent_automation.local_ansys.diagnostics.preflight --mode solver --level 0
+python -m fluent_automation.local_ansys.diagnostics.doctor --mode solver --level 1
 ```
 
 启动新的真实算例前，先阅读：
 
+- `docs/guides/integrating-pyfluent-case.md`：把已有 PyFluent 脚本接入受信 workflow 的完整流程
 - `docs/guides/fluent-local-launch-runbook.md`
 - `docs/guides/reusable-fluent-case-workflow.md`
 
 如果许可证、版本发现或 AWP_ROOT 设置不稳定，应先按启动手册完成错误分层，
 不要直接切换到另一条启动路线并重新猜测许可证问题。
 
-不启动 Fluent 的静态检查：
+真实 Solver、Meshing 和算例任务必须写成 job JSON，并只通过固定脚本执行：
 
 ```powershell
-python -m fluent_automation.runtime.preflight --mode solver --level 0
-python -m fluent_automation.runtime.doctor --mode solver --level 1
-.\scripts\windows\fluent-doctor.ps1 -Mode meshing -Level 1
+powershell -NoProfile -ExecutionPolicy Bypass -File `
+  .\scripts\windows\run-ansys-job.ps1 `
+  -Job .\examples\results\jobs\doctor-solver.json
 ```
 
-Level 2 会真实启动并立即退出 Fluent，只有在明确需要冒烟验证时使用：
+先复制并填写本机策略；该文件已被 Git 忽略：
 
 ```powershell
-python -m fluent_automation.runtime.doctor --mode solver --level 2 `
-  --launch-report examples\results\doctor\launch_report.json
+Copy-Item .\config\ansys-runner.example.json .\config\ansys-runner.local.json
 ```
 
-## 已跑通的小仿真
+完整配置、job 范例、错误分类和产物说明见
+[`docs/guides/ansys-trusted-job-runner.md`](docs/guides/ansys-trusted-job-runner.md)。
 
-仓库中包含一个可提交的小型官方示例网格：
+固定 PowerShell 脚本内部只调用 `fluent_automation.cli.ansys_job`。这是内部实现目标，
+日常使用仍只执行上面的 PowerShell 命令，不直接启动 Fluent 或案例 Python 文件。
+
+## 已注册且验证通过的工作流
+
+| workflow | mode | 用途 |
+|---|---|---|
+| `doctor.solver` | Solver | 启动、连接、版本和退出检查 |
+| `doctor.meshing` | Meshing | Meshing 启动闭环 |
+| `fluent_meshing.smoke` | Meshing | 网格读入、`check_mesh`、写出 |
+| `cgns_validation.validate` | Solver | CGNS 导入、网格检查与 transcript 验收 |
+| `steel_filling.mesh` | Meshing | 钢水几何的表面网格和体网格生成 |
+| `steel_filling.solve` | Solver | 正确的钢水 0/2/10 步回归 |
+| `steel_filling.reload_audit` | Solver | 最终 case/data 独立重载审计 |
+
+2026-07-13 的宿主实测结果：Solver 与 Meshing 均连接到 `Ansys Fluent 2024 R1`；
+Meshing round-trip 输出 4,210,050 字节网格；钢水第 0 步最大液相 VOF 为 0，
+第 2 步有 40 个界面单元，第 10 步液相体积为 `4.364425891e-06 m³`；所有任务残留
+进程审计均为 0。
+
+仓库仍包含一个可提交的小型官方示例网格：
 
 ```text
 examples\cases\lid_driven_cavity.msh
 ```
 
-运行 25 步小仿真：
-
-```powershell
-python .\scripts\run_lid_driven_cavity.py --iterations 25 --lid-speed 1.0
-```
-
-结果会写到 `examples\results\lid_driven_cavity\<timestamp>\`，不会提交到远程仓库。
+它可作为未来注册新 workflow 的测试输入；不要为它新增第二个宿主启动脚本。
 
 ## steadytest_001 CGNS 算例
 
@@ -116,16 +147,13 @@ python .\scripts\run_lid_driven_cavity.py --iterations 25 --lid-speed 1.0
 examples\steadytest_001\
 ```
 
-本地真实 CGNS 文件不提交。可以通过命令行传入：
+本地真实 CGNS 文件不提交。把路径写入 `cgns_validation.validate` job 的 `inputs.cgns`，
+再通过固定入口执行：
 
 ```powershell
-python .\examples\steadytest_001\run_validation.py --cgns "你的 CGNS 文件路径"
-```
-
-也可以在 `.env` 中设置：
-
-```text
-STEADYTEST_001_CGNS=你的 CGNS 文件路径
+powershell -NoProfile -ExecutionPolicy Bypass -File `
+  .\scripts\windows\run-ansys-job.ps1 `
+  -Job .\examples\results\jobs\cgns-validation.json
 ```
 
 ## 常用检查命令

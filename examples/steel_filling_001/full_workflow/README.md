@@ -1,12 +1,18 @@
 # 钢水充型完整操作手册
 
 本手册适用于 Ansys 2024 R1，目标是从本机提供的钢水几何开始，得到可验证的
-10 步钢水充型结果。源文件通过 `run_meshing.py --geometry` 显式传入，例如：
+10 步钢水充型结果。源文件通过 `steel_filling.mesh` job 的 `inputs.geometry` 显式传入：
 
-```powershell
-python .\examples\steel_filling_001\run_meshing.py `
-  --geometry "<本机输入目录>\model-2-symm.scdoc" `
-  --run-root "<本机运行目录>"
+```json
+{
+  "schema_version": 1,
+  "application": "fluent",
+  "mode": "meshing",
+  "workflow": "steel_filling.mesh",
+  "inputs": {"geometry": "<allowed-input-root>/model-2-symm.scdoc"},
+  "output_root": "<results-root>/UNIQUE_steel_mesh",
+  "parameters": {}
+}
 ```
 
 不要跳过第 0、2、10 步验收。Fluent 能正常迭代并不等于充型物理正确；本案例曾出现整个流体域液相体积分数恒为 1、但仍完成 10 步的错误结果。
@@ -125,11 +131,25 @@ examples/results/steel_filling_001/full_workflow/20260712_212118/
 
 在仓库根目录运行：
 
+```json
+{
+  "schema_version": 1,
+  "application": "fluent",
+  "mode": "meshing",
+  "workflow": "steel_filling.mesh",
+  "inputs": {
+    "geometry": "<repo-root>/examples/results/steel_filling_001/full_workflow/20260712_212118/geometry/cleaned_geometry.scdoc"
+  },
+  "output_root": "<results-root>/UNIQUE_steel_mesh",
+  "parameters": {}
+}
+```
+
+将 JSON 保存到 `examples/results/jobs/steel-mesh.json`，然后运行：
+
 ```powershell
-& .\.venv\Scripts\python.exe examples\steel_filling_001\run_meshing.py `
-  --geometry examples\results\steel_filling_001\full_workflow\20260712_212118\geometry\cleaned_geometry.scdoc `
-  --run-root examples\results\steel_filling_001\full_workflow\20260712_212118 `
-  --stop-after volume
+powershell -NoProfile -ExecutionPolicy Bypass -File `
+  .\scripts\windows\run-ansys-job.ps1 -Job .\examples\results\jobs\steel-mesh.json
 ```
 
 基准网格验收值：142,848 cells、1 cell zone、最小 Orthogonal Quality `0.18386958`、最大表面 Skewness `0.33468196`、无负体积。
@@ -175,18 +195,29 @@ examples/results/steel_filling_001/full_workflow/20260712_212118/
 
 创建新的运行目录，不覆盖基准：
 
-```powershell
-$stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
-$run = "examples\results\steel_filling_001\full_workflow\${stamp}"
-
-& .\.venv\Scripts\python.exe examples\steel_filling_001\run_solver.py `
-  --template-case examples\results\steel_filling_001\full_workflow\20260712_212118\solver\template-v241.cas.h5 `
-  --mesh examples\results\steel_filling_001\full_workflow\20260712_212118\meshing\steel-filling-new.msh.h5 `
-  --run-root $run `
-  --iterations 20
+```json
+{
+  "schema_version": 1,
+  "application": "fluent",
+  "mode": "solver",
+  "workflow": "steel_filling.solve",
+  "inputs": {
+    "template_case": "<allowed-input-root>/template-v241.cas.h5",
+    "mesh": "<results-root>/UNIQUE_steel_mesh/artifacts/steel-filling.msh.h5"
+  },
+  "output_root": "<results-root>/UNIQUE_steel_solve",
+  "parameters": {"iterations": 20}
+}
 ```
 
-脚本会自动：读取模板、Replace Mesh、Mesh Check、核对入口相分数、Hybrid Initialization、只 patch `fluid`、写第 0 步快照、运行 2 步、检查界面、再运行 8 步、检查体积增长并写最终文件。
+保存 job 后通过固定入口执行：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File `
+  .\scripts\windows\run-ansys-job.ps1 -Job <job-json>
+```
+
+workflow 会自动：读取模板、Replace Mesh、Mesh Check、核对入口相分数、Hybrid Initialization、只 patch `fluid`、写第 0 步快照、运行 2 步、检查界面、再运行 8 步、检查体积增长并写最终文件。
 
 PyFluent 2024 R1 内部 patch 参数为：
 

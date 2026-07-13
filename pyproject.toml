@@ -9,13 +9,14 @@ description = "Local automation helpers for Ansys Fluent 2024 R1."
 requires-python = ">=3.11"
 dependencies = [
   "ansys-fluent-core==0.37.0",
+  "psutil>=5.9,<8",
   "python-dotenv>=1.0.1",
   "PyYAML>=6.0.2"
 ]
 
 [project.scripts]
-fluent-doctor = "fluent_automation.runtime.doctor:main"
-fluent-preflight = "fluent_automation.runtime.preflight:main"
+fluent-preflight = "fluent_automation.local_ansys.diagnostics.preflight:main"
+ansys-job-runner = "fluent_automation.cli.ansys_job:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -132,11 +132,23 @@
 
 ## 自动化命令
 
+```json
+{
+  "schema_version": 1,
+  "application": "fluent",
+  "mode": "meshing",
+  "workflow": "steel_filling.mesh",
+  "inputs": {"geometry": "<allowed-input-root>/cleaned_geometry.scdoc"},
+  "output_root": "<results-root>/UNIQUE_steel_mesh",
+  "parameters": {}
+}
+```
+
+保存到 `examples/results/jobs/` 后执行：
+
 ```powershell
-& .\.venv\Scripts\python.exe examples\steel_filling_001\run_meshing.py `
-  --geometry examples\results\steel_filling_001\full_workflow\20260712_212118\geometry\cleaned_geometry.scdoc `
-  --run-root examples\results\steel_filling_001\full_workflow\20260712_212118 `
-  --stop-after volume
+powershell -NoProfile -ExecutionPolicy Bypass -File `
+  .\scripts\windows\run-ansys-job.ps1 -Job <job-json>
 ```
 
 基准证据：

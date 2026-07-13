@@ -25,6 +25,8 @@ examples/results/**
 /.sab
 /FM_*/
 /*.out
+/fluenterror.log
+/config/ansys-runner.local.json
 .DS_Store
 Thumbs.db
 .vscode/

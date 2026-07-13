@@ -1,0 +1,93 @@
+# Fluent Automation 代理工作约定
+
+本文件是新 AI 会话进入本仓库后必须首先遵守的规则。详细操作见
+[`docs/guides/integrating-pyfluent-case.md`](docs/guides/integrating-pyfluent-case.md)。
+
+## 1. 唯一执行路线
+
+- Windows 上的真实 Ansys 任务只允许通过
+  `scripts/windows/run-ansys-job.ps1 -Job <job-json>` 执行。
+- PowerShell 包装器内部固定调用 `fluent_automation.cli.ansys_job`；不要建立第二个 CLI、
+  每算例 PowerShell 或独立 Fluent 启动器。
+- 不直接启动 `fluent.exe`，不使用 `subprocess`、`os.system`、`Start-Process` 或任意
+  `powershell -Command` 绕过 Runner。
+- job 只能选择已注册的 workflow，不能包含任意 Python 文件、shell、exe 或命令文本。
+
+## 2. 模块边界
+
+依赖方向固定为：
+
+```text
+fluent_automation.local_ansys <- fluent_automation.cases
+local_ansys + cases <- fluent_automation.workflow_catalog <- fluent_automation.cli
+```
+
+- `fluent_automation.local_ansys`：本机 Ansys 配置、启动器、Runner、权限探针、诊断、
+  报告和进程审计。这里不放具体工程的几何、网格或物理设置。
+- `fluent_automation.cases.<case_name>`：具体算例的输入角色、边界角色、网格策略、
+  PyFluent 设置、求解顺序和验收条件。
+- `fluent_automation.workflow_catalog`：唯一组合根，只调用平台和案例的注册函数。
+- `fluent_automation.cli.ansys_job`：唯一 Python 应用入口，负责把 catalog 注入 Runner。
+- 不保留 `fluent_automation.runtime`、`workflow` 或 `workflows` 兼容包；禁止重新引入旧路径。
+- 只有 `fluent_automation.local_ansys.launcher` 可以直接调用
+  `pyfluent.launch_fluent()` 和 `session.exit()`。
+
+## 3. 许可证、权限和进程安全
+
+- 不修改许可证文件、`ansyslmd.ini`、Windows 许可证服务、Licensing Settings 或用户现有
+  许可证环境，也不帮助绕过许可证授权。
+- 受限 Agent 环境可能无法写 `%APPDATA%\Ansys`。先让 Runner 执行写探针；若结果为
+  `execution_environment_blocked`，不要把它误判为 Fluent 安装或许可证损坏。
+- 获得真实运行授权后，也只执行固定的 `run-ansys-job.ps1`，不要把通用 PowerShell 或
+  Python 解释器作为持久授权入口。
+- 不关闭 Agent 启动前已经存在的 Fluent、Cortex、Meshing、SpaceClaim 或 Workbench 进程。
+  只允许 Runner 处理本次任务新建且位于策略安装根目录中的归属进程。
+- 不修改或删除用户的 `fluenterror.log`。
+
+## 4. 文件和结果规则
+
+- 本机配置读取仓库根目录 `.env`；本机 Runner 策略为
+  `config/ansys-runner.local.json`。二者均不得写入许可证正文或秘密。
+- job JSON 必须位于 `examples/results/jobs/`。
+- 真实输出必须位于策略允许的 `examples/results/` 下，并使用新的、尚不存在的目录。
+- 结果目录采用 append-only 语义：不覆盖、不复用、不删除既有成功或失败证据。
+- 大型输入和运行结果通常被 Git 忽略；不要为了提交而搬运或缩小真实工程文件。
+
+## 5. 新算例开发顺序
+
+开发前必须阅读 `docs/guides/integrating-pyfluent-case.md`，并参考：
+
+- `src/fluent_automation/cases/steel_filling/workflow.py`
+- `src/fluent_automation/cases/steel_filling/registration.py`
+- `docs/guides/ansys-trusted-job-runner.md`
+- `docs/guides/fluent-local-launch-runbook.md`
+
+顺序不可跳过：
+
+1. 明确求解域、入口、出口、壁面、对称面、材料和单位；
+2. 明确可自动判定的硬验收，不以“程序退出码为 0”代替物理验收；
+3. 把工程逻辑放入 `cases/<case_name>`，删除脚本自有启动和许可证修改；
+4. 编写假会话、输入校验、注册表和架构测试；
+5. 运行完整 pytest、Ruff 和 `git diff --check`；
+6. 运行 Solver 或 Meshing Doctor；
+7. 运行最小文件闭环；
+8. 运行少量迭代或时间步的物理闭环；
+9. 在全新会话中重载关键结果；
+10. 检查 acceptance、checkpoint、launch report、process audit 和用户进程保护。
+
+## 6. 工程方向防错
+
+- 几何或网格自动化前必须确认真正的流体域，不能凭外观创建 enclosure。
+- 钢水案例的规范是唯一 `fluid` 域初始液相 VOF 为 0、入口液相 VOF 为 1，并检查
+  第 0/2/10 步液相增长；不得恢复“全域初始为钢水”的错误路线。
+- Batterie 换热器的目标流体域是蛇形管内部体积；两圆孔为入口/出口，管道内表面为壁面，
+  不得恢复外部空气 enclosure 路线。
+- SpaceClaim 和 Workbench 源文件默认只读。自动化应在结果目录创建副本并记录输出，
+  不覆盖用户源几何或源工程。
+
+## 7. 提交与验证
+
+- 不自行提交、推送、创建 PR、重置或清理用户工作树；只有用户明确授权后才提交指定范围。
+- 工作树可能包含用户未提交内容。保留不相关改动，尤其是 `fluenterror.log` 和运行结果。
+- 完成前必须重新运行与改动范围相称的测试；涉及入口或 Runner 时还要解析唯一 PowerShell
+  脚本，涉及真实行为变化时才重新运行相应 Ansys 主机回归。
