@@ -8,10 +8,13 @@ from fluent_automation.local_ansys.spaceclaim.diagnostics import (
     GEOMETRY_OPS_DOCTOR_SCRIPT,
     PREPROCESS_CHECKS,
     PREPROCESS_DOCTOR_SCRIPT,
+    SWEEP_CHECKS,
+    SWEEP_DOCTOR_SCRIPT,
     register_spaceclaim_workflows,
     run_spaceclaim_doctor,
     run_spaceclaim_geometry_ops_doctor,
     run_spaceclaim_preprocess_doctor,
+    run_spaceclaim_sweep_doctor,
 )
 from fluent_automation.local_ansys.spaceclaim.reports import SpaceClaimLaunchReport
 
@@ -104,6 +107,28 @@ def test_register_preprocess_doctor_has_exact_contract() -> None:
     )
     spec = registry.resolve(job)
     assert spec.name == "doctor.spaceclaim.preprocess"
+    assert spec.application == "spaceclaim"
+    assert spec.mode == "batch"
+    assert spec.input_fields == frozenset()
+    assert spec.parameter_fields == frozenset()
+
+
+def test_register_sweep_doctor_has_exact_contract() -> None:
+    registry = WorkflowRegistry()
+
+    register_spaceclaim_workflows(registry)
+
+    job = AnsysJob(
+        schema_version=1,
+        application="spaceclaim",
+        mode="batch",
+        workflow="doctor.spaceclaim.sweep",
+        inputs={},
+        output_root=Path("unused"),
+        parameters={},
+    )
+    spec = registry.resolve(job)
+    assert spec.name == "doctor.spaceclaim.sweep"
     assert spec.application == "spaceclaim"
     assert spec.mode == "batch"
     assert spec.input_fields == frozenset()
@@ -207,6 +232,10 @@ def test_preprocess_doctor_script_has_fixed_v241_contract() -> None:
         "NamedSelection.Create",
         "SaveAsSnapshot",
         "Document.Open",
+        "ContainsPoint",
+        '"wall_point_inside": wall_point_inside',
+        '"bore_point_inside": bore_point_inside',
+        '"exterior_point_inside": exterior_point_inside',
     ):
         assert required in source
     for forbidden in (
@@ -238,6 +267,44 @@ def test_preprocess_doctor_records_each_capability_independently() -> None:
     assert "def close_volume(" in source
     assert '"positive_volumes_internal"' in source
     assert '"volume_repeatable"' in source
+    assert "raise" not in source
+
+
+def test_sweep_doctor_script_has_fixed_v241_contract() -> None:
+    source = SWEEP_DOCTOR_SCRIPT.read_text(encoding="utf-8")
+
+    assert source.startswith("# Python Script, API Version = V241")
+    for required in (
+        "SketchCircle.Create",
+        "CurveSegment.Create",
+        "CurveSegment.CreateArc",
+        "DesignCurve.Create",
+        "Sweep.Execute",
+        "SweepNormalTrajectory",
+        "NamedSelection.Create",
+        "SaveAsSnapshot",
+        "Document.Open",
+        "ContainsPoint",
+        '"expected_volume_mm3"',
+        '"measured_volume_mm3"',
+    ):
+        assert required in source
+    for check_name in SWEEP_CHECKS:
+        assert f'run_check("{check_name}"' in source
+    for forbidden in (
+        "Batterie",
+        ".stp",
+        "CheckLicense",
+        "ANSYSLMD",
+        "subprocess",
+        "os.system",
+        "exec(",
+        "eval(",
+        'f"',
+        "f'",
+    ):
+        assert forbidden not in source
+    assert 'write_json(request["result_path"], result)' in source
     assert "raise" not in source
 
 
@@ -432,6 +499,7 @@ def test_run_preprocess_doctor_requires_exact_checks(tmp_path: Path) -> None:
         "name_boundaries": True,
         "save_snapshot": True,
         "reload_snapshot": True,
+        "point_containment": True,
     }
 
     def fake_launch(**kwargs):
@@ -484,8 +552,8 @@ def test_run_preprocess_doctor_requires_exact_checks(tmp_path: Path) -> None:
     assert result.acceptance == {
         "ok": True,
         "api_version": "V241",
-        "checks_passed": 8,
-        "checks_total": 8,
+        "checks_passed": 9,
+        "checks_total": 9,
     }
     assert set(result.artifacts) == {
         "doctor",
@@ -519,6 +587,100 @@ def test_run_preprocess_doctor_rejects_extra_check(tmp_path: Path) -> None:
         return report
 
     result = run_spaceclaim_preprocess_doctor(
+        context, launch_function=fake_launch
+    )
+
+    assert result.ok is False
+    assert result.acceptance["ok"] is False
+
+
+def test_run_sweep_doctor_requires_exact_checks(tmp_path: Path) -> None:
+    context = make_context(tmp_path, "doctor.spaceclaim.sweep")
+    expected_checks = {name: True for name in SWEEP_CHECKS}
+
+    def fake_launch(**kwargs):
+        request = json.loads(
+            (context.run_root / "spaceclaim_request.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        assert request == {
+            "schema_version": 1,
+            "operation": "sweep_doctor",
+            "result_path": str(
+                (
+                    context.run_root
+                    / "artifacts"
+                    / "spaceclaim-sweep-doctor.json"
+                ).resolve()
+            ),
+            "scdoc_path": str(
+                (
+                    context.run_root
+                    / "artifacts"
+                    / "spaceclaim-sweep-doctor.scdoc"
+                ).resolve()
+            ),
+        }
+        Path(request["result_path"]).write_text(
+            json.dumps(
+                {
+                    "ok": True,
+                    "api_version": "V241",
+                    "checks": expected_checks,
+                }
+            ),
+            encoding="utf-8",
+        )
+        Path(request["scdoc_path"]).write_bytes(b"SCDOC")
+        kwargs["script_output"].write_text("sweep complete", encoding="utf-8")
+        report = SpaceClaimLaunchReport(return_code=0, exit_confirmed=True)
+        report.write(kwargs["report_path"])
+        return report
+
+    result = run_spaceclaim_sweep_doctor(
+        context, launch_function=fake_launch
+    )
+
+    assert result.ok is True
+    assert result.acceptance == {
+        "ok": True,
+        "api_version": "V241",
+        "checks_passed": 8,
+        "checks_total": 8,
+    }
+    assert set(result.artifacts) == {
+        "doctor",
+        "scdoc",
+        "launch_report",
+        "script_output",
+    }
+
+
+def test_run_sweep_doctor_rejects_missing_check(tmp_path: Path) -> None:
+    context = make_context(tmp_path, "doctor.spaceclaim.sweep")
+
+    def fake_launch(**kwargs):
+        request = json.loads(
+            (context.run_root / "spaceclaim_request.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        checks = {name: True for name in SWEEP_CHECKS}
+        checks.pop("reload_snapshot")
+        Path(request["result_path"]).write_text(
+            json.dumps(
+                {"ok": True, "api_version": "V241", "checks": checks}
+            ),
+            encoding="utf-8",
+        )
+        Path(request["scdoc_path"]).write_bytes(b"SCDOC")
+        kwargs["script_output"].write_text("incomplete", encoding="utf-8")
+        report = SpaceClaimLaunchReport(return_code=0, exit_confirmed=True)
+        report.write(kwargs["report_path"])
+        return report
+
+    result = run_spaceclaim_sweep_doctor(
         context, launch_function=fake_launch
     )
 

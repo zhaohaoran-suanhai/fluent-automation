@@ -2,7 +2,7 @@
 
 ## 1. 适用范围
 
-本手册是本仓库在 Windows 本机执行真实 Ansys 任务的操作入口。第一阶段已经支持：
+本手册是本仓库在 Windows 本机执行真实 Ansys 任务的操作入口。当前已经支持：
 
 - Fluent Solver 启动检查；
 - Fluent Meshing 启动检查；
@@ -10,9 +10,11 @@
 - `.cgns` 网格的 Solver 导入与质量转录验证；
 - 已核对 `.scdoc` 的钢水 Watertight Geometry 表面/体网格生成；
 - 钢水充型 0/2/10 步回归；
-- 钢水最终 case/data 的独立重载审计。
+- 钢水最终 case/data 的独立重载审计；
 - SpaceClaim 2024 R1 受控批处理 Doctor；
-- Batterie STEP 的只读副本、拓扑清单、候选圆面和四视图几何审计。
+- Batterie STEP 的只读审计、获批流体域构造、Fluent Meshing、等温 Solver 流程验证；
+- Batterie 最终 case/data 的全新 Solver 会话重载审计；
+- 已批准 Batterie CAD 的可恢复五阶段 job 生成与完整证据链门禁。
 
 Workbench 尚未注册；未来仍必须复用同一个 job 协议、PowerShell 入口、策略文件、进程归属
 规则和产物结构，不能建立平行启动路线。
@@ -178,13 +180,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File `
 doctor.solver:  mode=solver,  inputs={}, parameters={level}
 doctor.meshing: mode=meshing, inputs={}, parameters={level}
 doctor.spaceclaim: application=spaceclaim, mode=batch, inputs={}, parameters={}
+doctor.spaceclaim.sweep: application=spaceclaim, mode=batch, inputs={}, parameters={}
 ```
 
 Fluent 受信 Doctor 固定要求 `level=2`，成功条件是进程启动、PyFluent 连接、版本可读和退出
 完成。SpaceClaim Doctor 执行仓库内固定 V241 脚本，要求版本产物、脚本输出、启动报告和进程
 退出审计完整。
 
-### 7.2 Batterie 几何审计
+### 7.2 Batterie 几何审计、构造与网格
 
 ```text
 batterie_heat_exchanger.geometry_audit:
@@ -192,15 +195,126 @@ batterie_heat_exchanger.geometry_audit:
   mode=batch
   inputs={source_geometry}
   parameters={}
+
+batterie_heat_exchanger.geometry_measure:
+  application=spaceclaim
+  mode=batch
+  inputs={source_geometry}
+  parameters={}
+
+batterie_heat_exchanger.geometry_build_fluid:
+  application=spaceclaim
+  mode=batch
+  inputs={source_geometry, measurement, centerline_surface_inventory, geometry_approval}
+  parameters={}
+
+batterie_heat_exchanger.mesh:
+  application=fluent
+  mode=meshing
+  inputs={geometry}
+  parameters={}
+
+batterie_heat_exchanger.solve:
+  application=fluent
+  mode=solver
+  inputs={mesh}
+  parameters={iterations}
+
+batterie_heat_exchanger.reload_audit:
+  application=fluent
+  mode=solver
+  inputs={case_data}
+  parameters={expected_iterations}
 ```
 
 输入必须是 `.stp` 或 `.step`。工作流复制源文件并校验前后 SHA-256，再由固定 SpaceClaim
 脚本生成 `audit.scdoc`、`geometry_manifest.json`、`candidate_openings.json` 和四个 PNG 视图。
 成功只证明证据完整；`truth_status` 固定为 `pending_review`，`ready_for_extraction` 固定为
-`false`。人工确认流路数量、每条流路的端口对和连通性之前，不注册提取、网格或求解路线。详细操作见
+`false`。人工确认流路数量、两个真实端口和连通性之前，不得进入构造、网格或求解。详细操作见
 [`spaceclaim-geometry-audit.md`](spaceclaim-geometry-audit.md)。
 
-### 7.2 Meshing round-trip
+`geometry_measure` 通过 SpaceClaim V241 API 直接测量环形端面、内外径、壁厚、端口签名和内壁
+连通分量，并生成中心路径和占据证据。它始终保持 `ready_for_extraction=false`，只有独立的
+`geometry_build_fluid` 有权在单一 D20 实体、边界命名、辅助几何清零和保存重载全部通过后设置
+`ready_for_meshing=true`。
+
+`geometry_build_fluid` 在启动 SpaceClaim 前必须校验 `geometry_approval`。当前批准清单是
+`src/fluent_automation/cases/batterie_heat_exchanger/approved_geometry.json`；只有源文件 SHA-256、
+案例 ID、契约版本和 `centerline-sweep-d20-v1` 路线全部精确匹配才可继续。新 CAD 或内容变化
+返回 `manual_review_required`，不得借用旧批准。通过门禁后，固定 V241 脚本才在空白文档中
+重建已验收中心路径并 Sweep，且不修改源 STEP。`batterie_heat_exchanger.mesh` 只接受该 SCDOC，生成表面/四面体体网格，写出
+`batterie-internal-fluid.msh.h5`，再切换到 Solver 执行 Mesh Check 和域清单审计。Fluent 2024 R1
+不通过 `session.meshing_utilities` 做查询；不要把该版本差异另写成第二条启动路线。
+
+`batterie_heat_exchanger.solve` 只接受存在且非空的 `.msh.h5`，并要求显式给出整数
+`iterations=1..10`。固定基线为稳态压力基、`water-liquid`、层流、关闭能量方程、入口
+`0.05 m/s`、出口表压 `0 Pa`、静止无滑移壁面和 Hybrid Initialization。2026-07-16 的五次
+迭代验证 job 为：
+
+```json
+{
+  "schema_version": 1,
+  "application": "fluent",
+  "mode": "solver",
+  "workflow": "batterie_heat_exchanger.solve",
+  "inputs": {
+    "mesh": "C:/Users/25335/Documents/GitHub/fluent-automation/examples/results/batterie_heat_exchanger/meshing/20260716_140432/artifacts/batterie-internal-fluid.msh.h5"
+  },
+  "output_root": "C:/Users/25335/Documents/GitHub/fluent-automation/examples/results/batterie_heat_exchanger/solve/20260716_162000",
+  "parameters": {"iterations": 5}
+}
+```
+
+该阶段不需要重新运行 SpaceClaim 或 Meshing。`ready_for_solver_smoke=true` 只证明设置、初始化、
+五次迭代、有限残差/质量流量和 case/data 写出闭环成功；它不要求收敛，不代表定量压降有效，
+也不代表换热计算有效，因为能量方程仍关闭。
+
+最终成功基线位于 `solve/20260716_162000/`。Fluent 2024 R1 的 Solver 侧网格读取和稳态迭代
+使用生成的 Settings API；原生 `compute()` 只打印命名报告并返回 `None`，所以质量流量从已归档
+transcript 的 `inlet-mass-flow`/`outlet-mass-flow` 段解析。更早的失败目录按 append-only 规则保留，
+不得覆盖或删除。
+
+`batterie_heat_exchanger.reload_audit` 必须在另一个全新 Solver 会话中读取成对、非空的
+`.cas.h5/.dat.h5`，回读等温设置、预期迭代位置、case/data 有效状态，并在 `fluid` 域读取有限
+压力场。它生成 `evidence/reload-audit.json` 和标准 `evidence/launch_report.json`，且退出失败
+或 `process_audit.json` 有残留都会使阶段失败。
+
+### 7.3 Batterie 已批准分阶段流水线
+
+控制器只检查 append-only 证据并生成下一份 job，不导入 PyFluent、不启动 SpaceClaim/Fluent：
+
+```powershell
+python -m fluent_automation.cases.batterie_heat_exchanger.pipeline `
+  --source "<known-cad.stp>" `
+  --pipeline-root .\examples\results\batterie_heat_exchanger\pipelines\<run-id> `
+  --results-root .\examples\results\batterie_heat_exchanger `
+  --jobs-root .\examples\results\jobs `
+  --iterations 5
+```
+
+每次调用只会出现三类结果：复用同一 `pending` job、报告 `failed` 并要求显式
+`--retry-failed`，或在证据齐全时报告 `complete`。打印出的 job 必须仍由唯一命令执行：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File `
+  .\scripts\windows\run-ansys-job.ps1 -Job <printed-job-json>
+```
+
+执行后再次运行原控制器命令。固定顺序为 `geometry_measure -> geometry_build_fluid -> mesh ->
+solve -> reload_audit`。控制器采用最长一致上游引用链，不会因一个更新但孤立的结果目录跳过
+前置门禁；五阶段全部通过后才写 `pipeline-complete.json`。complete 不表示收敛，不表示定量
+压降有效，也不表示换热有效。
+
+同一个 pipeline root 还绑定源哈希、批准清单和 `iterations`。已有 pending/complete 状态后改变
+迭代数会返回 `configuration_mismatch`，必须使用新的 pipeline root，不能让新参数复用旧 job。
+
+当前真实完成证据为
+`examples/results/batterie_heat_exchanger/pipelines/20260716_171008_approved/pipeline-complete.json`，
+其 reload 阶段指向 `reload_audit/20260716_171008_approved-03`。该重载在 Fluent 2024 R1 中
+确认迭代位置 5、`data_valid=true`、精确等温设置、1,228,205 个有限 `SV_P@fluid` 值、
+`exit_confirmed=true` 和 `remaining_pids=[]`。
+
+### 7.4 Meshing round-trip
 
 ```text
 fluent_meshing.smoke: mode=meshing, inputs={mesh}, parameters={}
@@ -216,7 +330,7 @@ fluent_meshing.smoke: mode=meshing, inputs={mesh}, parameters={}
 注意：Solver 模式的检查 API 是 `mesh.check()`，Meshing 模式是 `mesh.check_mesh()`；两者
 不能混用。
 
-### 7.3 CGNS 网格验证
+### 7.5 CGNS 网格验证
 
 ```text
 cgns_validation.validate: mode=solver, inputs={cgns}, parameters={}
@@ -226,7 +340,7 @@ cgns_validation.validate: mode=solver, inputs={cgns}, parameters={}
 读取 CGNS 网格并把 Mesh Check/质量输出写入 `evidence/validate-cgns.trn`。成功条件是转录中
 出现网格检查和质量信息，且没有失败标记；它不执行物理求解。
 
-### 7.4 钢水体网格
+### 7.6 钢水体网格
 
 ```text
 steel_filling.mesh: mode=meshing, inputs={geometry}, parameters={}
@@ -242,7 +356,7 @@ steel_filling.mesh: mode=meshing, inputs={geometry}, parameters={}
 
 几何角色、BOI 名称、尺寸和流体域判断属于钢水案例，不得上移到通用 Meshing smoke。
 
-### 7.5 钢水求解
+### 7.7 钢水求解
 
 ```text
 steel_filling.solve:
@@ -267,7 +381,7 @@ steel_filling.solve:
 
 不得把整个流体域初始化成液相 1，也不得修改流体域角色来“让网格通过”。
 
-### 7.6 钢水重载审计
+### 7.8 钢水重载审计
 
 ```text
 steel_filling.reload_audit:

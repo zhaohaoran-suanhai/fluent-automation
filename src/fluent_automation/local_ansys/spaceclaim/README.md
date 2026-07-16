@@ -33,15 +33,15 @@ SpaceClaim 接入分为三级 Doctor：
 - `doctor.spaceclaim.geometry_ops`：验证几何创建、对象选择、圆和圆柱测量、对象间距离、
   命名选择创建与重命名、SCDOC 保存及独立重载。
 - `doctor.spaceclaim.preprocess`：在隔离空心管上验证原生 Stitch 问题探测、逐端口 Fill、
-  内体积提取、四类边界命名、SCDOC 保存及递归独立重载。
+  内体积提取、四类边界命名、SCDOC 保存、递归独立重载，以及管壁/管腔/外部的点包含查询。
 
 需要几何清洗或流体域提取的工程案例必须依次通过三个 Doctor。仅能打开 SpaceClaim、仅通过
 启动 Doctor，或只通过基础几何操作 Doctor，都不能表述为“SpaceClaim 前处理能力已接入”。
 
 ## 当前成熟度和能力边界
 
-2026-07-13 已在本机 SpaceClaim 2024 R1 上通过唯一 Runner 完成一次
-`doctor.spaceclaim.preprocess` 8/8 实机闭环，启动返回码为 0，且本次归属进程无残留。
+2026-07-16 已在本机 SpaceClaim 2024 R1 上通过唯一 Runner 完成一次
+`doctor.spaceclaim.preprocess` 9/9 实机闭环，启动返回码为 0，且本次归属进程无残留。
 这证明的是：唯一启动链路、V241 固定脚本、高层操作、结构化验收和重载审计能够
 构成可用的基础闭环。
 
@@ -53,7 +53,7 @@ SpaceClaim 接入分为三级 Doctor：
 - Batterie 换热器已完成流体域提取、网格或求解。
 
 若需将“本机单次闭环”提升为长期回归基线，应在全新输出目录中连续执行三次
-前处理 Doctor，并比较八项检查、几何量、命名、重载结果和进程审计。
+前处理 Doctor，并比较九项检查、几何量、命名、点包含结果、重载结果和进程审计。
 
 ## 扩展新的 SpaceClaim 能力
 
@@ -113,9 +113,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File `
 }
 ```
 
-成功门禁是 `acceptance.json` 的 8/8 项通过、报告 `errors={}`、OD 22 mm、ID 20 mm、
+成功门禁是 `acceptance.json` 的 9/9 项通过、报告 `errors={}`、OD 22 mm、ID 20 mm、
 长度 50 mm、一个正体积抽取结果、四个 `doctor_*` 命名选择、非空 SCDOC、独立重载后
-抽取体积一致，以及 `process_audit.json` 的 `remaining_pids=[]`。V241 的稳定选择契约为：
+抽取体积一致、管壁/管腔/外部点包含结果分别为 `true/false/false`，以及
+`process_audit.json` 的 `remaining_pids=[]`。V241 的稳定选择契约为：
 
 - `Fill.Execute` 每次只接收一个端口圆边；两个端口分别调用；
 - `VolumeExtract.Create` 的第一选择是两个封口圆边，第二选择是管道内壁面；

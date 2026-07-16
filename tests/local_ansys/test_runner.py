@@ -8,6 +8,7 @@ from fluent_automation.local_ansys.environment import (
     DirectoryProbeResult,
     RuntimeProbeReport,
 )
+from fluent_automation.local_ansys.errors import JobExecutionError, JobStage
 from fluent_automation.local_ansys.processes import ProcessAudit
 from fluent_automation.local_ansys.registry import (
     WorkflowRegistry,
@@ -58,12 +59,24 @@ def arrange_job(tmp_path: Path) -> tuple[Path, Path, Path]:
     return job_path, policy_path, run_root
 
 
-def make_registry(called: list[str]) -> WorkflowRegistry:
+def make_registry(
+    called: list[str], launch_payload: dict[str, object] | None = None
+) -> WorkflowRegistry:
     def handler(context):
         called.append(context.job.workflow)
         launch = context.run_root / "evidence" / "launch_report.json"
         launch.parent.mkdir(parents=True, exist_ok=True)
-        launch.write_text('{"connected": true}', encoding="utf-8")
+        launch.write_text(
+            json.dumps(
+                launch_payload
+                or {
+                    "process_started": True,
+                    "connected": True,
+                    "exit_confirmed": True,
+                }
+            ),
+            encoding="utf-8",
+        )
         return WorkflowResult(
             ok=True,
             acceptance={"ok": True, "connected": True},
@@ -134,6 +147,82 @@ def test_successful_job_writes_standard_artifacts(monkeypatch, tmp_path: Path) -
     assert json.loads((job_path.with_suffix(".result.json")).read_text())[
         "checkpoint"
     ] == str((run_root / "checkpoint.json").resolve())
+
+
+def test_job_rejects_unconfirmed_fluent_exit(monkeypatch, tmp_path: Path) -> None:
+    job_path, policy_path, run_root = arrange_job(tmp_path)
+    monkeypatch.setattr("fluent_automation.local_ansys.runner.REPO_ROOT", tmp_path)
+    monkeypatch.setattr(
+        "fluent_automation.local_ansys.runner.probe_runtime_directories",
+        writable_probe,
+    )
+    monkeypatch.setattr(
+        "fluent_automation.local_ansys.runner.capture_ansys_processes", lambda roots: {}
+    )
+    monkeypatch.setattr(
+        "fluent_automation.local_ansys.runner.wait_and_cleanup_owned",
+        lambda *args, **kwargs: empty_audit(),
+    )
+
+    code = run_job(
+        job_path,
+        policy_path,
+        registry=make_registry(
+            [],
+            {
+                "process_started": True,
+                "connected": True,
+                "exit_confirmed": False,
+            },
+        ),
+    )
+
+    assert code == 1
+    checkpoint = json.loads((run_root / "checkpoint.json").read_text())
+    assert checkpoint["failure_stage"] == "artifact_validation"
+    assert "launch report" in checkpoint["error_message"]
+
+
+def test_process_cleanup_does_not_overwrite_classified_workflow_error(
+    monkeypatch, tmp_path: Path
+) -> None:
+    job_path, policy_path, run_root = arrange_job(tmp_path)
+    registry = WorkflowRegistry()
+
+    def handler(context):
+        raise JobExecutionError(JobStage.FILE_READ, "case read failed")
+
+    registry.register(
+        WorkflowSpec(
+            name="fake.solver",
+            application="fluent",
+            mode="solver",
+            input_fields=frozenset(),
+            parameter_fields=frozenset(),
+            handler=handler,
+        )
+    )
+    monkeypatch.setattr("fluent_automation.local_ansys.runner.REPO_ROOT", tmp_path)
+    monkeypatch.setattr(
+        "fluent_automation.local_ansys.runner.probe_runtime_directories",
+        writable_probe,
+    )
+    monkeypatch.setattr(
+        "fluent_automation.local_ansys.runner.capture_ansys_processes", lambda roots: {}
+    )
+    monkeypatch.setattr(
+        "fluent_automation.local_ansys.runner.wait_and_cleanup_owned",
+        lambda *args, **kwargs: ProcessAudit([], [], [], [], [42]),
+    )
+
+    code = run_job(job_path, policy_path, registry=registry)
+
+    assert code == 1
+    checkpoint = json.loads((run_root / "checkpoint.json").read_text())
+    assert checkpoint["failure_stage"] == "file_read"
+    assert checkpoint["error_message"] == "case read failed"
+    process = json.loads((run_root / "process_audit.json").read_text())
+    assert process["ownership"]["remaining_pids"] == [42]
 
 
 def test_blocked_runtime_probe_does_not_call_handler(

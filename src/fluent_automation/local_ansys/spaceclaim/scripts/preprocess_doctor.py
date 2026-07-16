@@ -30,6 +30,7 @@ CHECK_NAMES = (
     "name_boundaries",
     "save_snapshot",
     "reload_snapshot",
+    "point_containment",
 )
 
 
@@ -350,6 +351,33 @@ def reload_snapshot():
     return len(bodies) == 2 and names == expected_names and repeated
 
 
+def point_containment():
+    fixture = create_fixture()
+    body = fixture["body"]
+    if body is None:
+        return False
+    shape = master_or_self(body).Shape
+    wall_point_inside = bool(
+        shape.ContainsPoint(Point.Create(0.025, 0, 0.0105))
+    )
+    bore_point_inside = bool(
+        shape.ContainsPoint(Point.Create(0.025, 0, 0.0))
+    )
+    exterior_point_inside = bool(
+        shape.ContainsPoint(Point.Create(0.025, 0, 0.012))
+    )
+    result["command_results"]["point_containment"] = {
+        "wall_point_inside": wall_point_inside,
+        "bore_point_inside": bore_point_inside,
+        "exterior_point_inside": exterior_point_inside,
+    }
+    return (
+        wall_point_inside is True
+        and bore_point_inside is False
+        and exterior_point_inside is False
+    )
+
+
 run_check("create_hollow_tube", create_hollow_tube)
 run_check("measure_hollow_tube", measure_hollow_tube)
 run_check("stitch_problem_probe", stitch_problem_probe)
@@ -358,6 +386,7 @@ run_check("volume_extract", volume_extract)
 run_check("name_boundaries", name_boundaries)
 run_check("save_snapshot", save_snapshot)
 run_check("reload_snapshot", reload_snapshot)
+run_check("point_containment", point_containment)
 
 result["ok"] = all(result["checks"].get(name) is True for name in CHECK_NAMES)
 write_json(request["result_path"], result)

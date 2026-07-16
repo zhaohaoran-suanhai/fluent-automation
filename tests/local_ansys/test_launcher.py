@@ -1,10 +1,16 @@
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from fluent_automation.local_ansys.config import FluentConfig
-from fluent_automation.local_ansys.errors import FluentLaunchError, LaunchStage
+from fluent_automation.local_ansys.errors import (
+    FluentLaunchError,
+    JobExecutionError,
+    JobStage,
+    LaunchStage,
+)
 from fluent_automation.local_ansys.launcher import (
     apply_runtime_environment,
     build_launch_kwargs,
@@ -147,3 +153,122 @@ def test_close_session_updates_exit_state_and_rewrites_report(tmp_path) -> None:
     assert report.exit_requested is True
     assert report.exit_confirmed is True
     assert '"exit_confirmed": true' in output.read_text(encoding="utf-8")
+
+
+def test_close_session_classifies_exit_failure_and_rewrites_report(tmp_path) -> None:
+    class FailingSession:
+        def exit(self):
+            raise RuntimeError("Fluent did not exit")
+
+    report = LaunchReport(process_started=True, connected=True)
+    output = tmp_path / "launch_report.json"
+
+    with pytest.raises(JobExecutionError) as captured:
+        close_fluent_session(FailingSession(), report, report_path=output)
+
+    payload = json.loads(output.read_text(encoding="utf-8"))
+    assert captured.value.stage is JobStage.PROCESS_CLEANUP
+    assert payload["exit_requested"] is True
+    assert payload["exit_confirmed"] is False
+    assert payload["error_type"] == "RuntimeError"
+
+
+def test_launch_report_write_failure_closes_session_and_is_artifact_error(
+    monkeypatch, tmp_path
+) -> None:
+    config = make_config(tmp_path)
+
+    class FakeSession:
+        exited = False
+
+        def get_fluent_version(self):
+            return "24.1.0"
+
+        def exit(self):
+            self.exited = True
+
+    session = FakeSession()
+    monkeypatch.setattr(
+        LaunchReport,
+        "write",
+        lambda self, path: (_ for _ in ()).throw(OSError("report write failed")),
+    )
+
+    with pytest.raises(JobExecutionError) as captured:
+        launch_fluent_session(
+            config=config,
+            mode="solver",
+            cwd=tmp_path,
+            environ={},
+            launch_function=lambda **kwargs: session,
+            report_path=tmp_path / "launch_report.json",
+        )
+
+    assert captured.value.stage is JobStage.ARTIFACT_VALIDATION
+    assert session.exited is True
+
+
+def test_close_report_write_failure_is_artifact_error(monkeypatch, tmp_path) -> None:
+    session = SimpleNamespace(exit=lambda: None)
+    report = LaunchReport(process_started=True, connected=True)
+    monkeypatch.setattr(
+        LaunchReport,
+        "write",
+        lambda self, path: (_ for _ in ()).throw(OSError("report write failed")),
+    )
+
+    with pytest.raises(JobExecutionError) as captured:
+        close_fluent_session(
+            session,
+            report,
+            report_path=tmp_path / "launch_report.json",
+        )
+
+    assert captured.value.stage is JobStage.ARTIFACT_VALIDATION
+
+
+def test_failure_report_write_error_does_not_replace_launch_failure(
+    monkeypatch, tmp_path
+) -> None:
+    config = make_config(tmp_path)
+    monkeypatch.setattr(
+        LaunchReport,
+        "write",
+        lambda self, path: (_ for _ in ()).throw(OSError("report write failed")),
+    )
+
+    with pytest.raises(FluentLaunchError) as captured:
+        launch_fluent_session(
+            config=config,
+            mode="solver",
+            cwd=tmp_path,
+            environ={},
+            launch_function=lambda **kwargs: (_ for _ in ()).throw(
+                RuntimeError("Cannot initialize ANSYS Licensing context")
+            ),
+            report_path=tmp_path / "launch_report.json",
+        )
+
+    assert captured.value.report.failure_stage is LaunchStage.LICENSING
+
+
+def test_close_preserves_cleanup_failure_when_report_write_also_fails(
+    monkeypatch, tmp_path
+) -> None:
+    report = LaunchReport(process_started=True, connected=True)
+    monkeypatch.setattr(
+        LaunchReport,
+        "write",
+        lambda self, path: (_ for _ in ()).throw(OSError("report write failed")),
+    )
+
+    with pytest.raises(JobExecutionError) as captured:
+        close_fluent_session(
+            SimpleNamespace(
+                exit=lambda: (_ for _ in ()).throw(RuntimeError("exit failed"))
+            ),
+            report,
+            report_path=tmp_path / "launch_report.json",
+        )
+
+    assert captured.value.stage is JobStage.PROCESS_CLEANUP

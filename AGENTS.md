@@ -13,6 +13,8 @@
   `Start-Process` 或任意 `powershell -Command` 绕过 Runner。唯一例外是平台内部
   `local_ansys.spaceclaim.launcher` 对仓库固定脚本的受控调用。
 - job 只能选择已注册的 workflow，不能包含任意 Python 文件、shell、exe 或命令文本。
+- `batterie_heat_exchanger.pipeline` 只负责检查证据并生成“下一阶段”的 job JSON；它本身
+  不启动 Ansys。生成的 job 仍必须通过上述唯一 PowerShell Runner 执行。
 
 ## 2. 模块边界
 
@@ -76,7 +78,8 @@ local_ansys + cases <- fluent_automation.workflow_catalog <- fluent_automation.c
 6. 根据目标应用运行 Solver、Meshing 或 SpaceClaim Doctor；
 7. 运行最小文件闭环；
 8. 运行少量迭代或时间步的物理闭环；
-9. 在全新会话中重载关键结果；
+9. 在全新会话中重载关键结果；Batterie 使用已注册的
+   `batterie_heat_exchanger.reload_audit`；
 10. 检查 acceptance、checkpoint、launch report、process audit 和用户进程保护。
 
 ## 6. 工程方向防错
@@ -87,8 +90,16 @@ local_ansys + cases <- fluent_automation.workflow_catalog <- fluent_automation.c
 - Batterie 换热器的目标流体域是整根相通蛇形盘管的内部体积；两个真实外部端口由
   SpaceClaim 测量和拓扑连通性确认，管道内表面为壁面。不得恢复外部空气 enclosure 路线，
   也不得把轴向各层误判为独立流路。
-- Batterie 首次自动化必须先运行 `batterie_heat_exchanger.geometry_audit` 并人工核对证据；
-  `truth_status=pending_review` 时禁止自动提取、网格或求解。
+- 新 CAD、发生内容变化的 CAD，或没有精确批准清单的 CAD，必须先运行
+  `batterie_heat_exchanger.geometry_audit`/`geometry_measure` 并人工核对证据；此时状态是
+  `manual_review_required`，`truth_status=pending_review` 时禁止构造、网格或求解。
+- 已知 Batterie CAD 只有在源文件 SHA-256 与版本化
+  `src/fluent_automation/cases/batterie_heat_exchanger/approved_geometry.json` 完全相等时，才允许
+  `geometry_build_fluid` 继续。哈希、案例、契约版本、批准路线任一不符都必须硬停止，不能沿用
+  旧批准。
+- 已批准 Batterie 的规范阶段顺序固定为 `geometry_measure -> geometry_build_fluid -> mesh ->
+  solve -> reload_audit`；只有五阶段形成同一上游引用链、退出和进程审计均通过后，控制器才可
+  写 `pipeline-complete.json`。`complete` 不表示收敛，也不表示换热有效。
 - SpaceClaim 和 Workbench 源文件默认只读。自动化应在结果目录创建副本并记录输出，
   不覆盖用户源几何或源工程。
 

@@ -55,7 +55,8 @@ workflow，不得自行实现第二条 Fluent 启动路线。
 | `checkpoint.json` | 当前或最终阶段、成功状态和关键产物索引 |
 | `acceptance.json` | workflow 的网格或物理验收结果 |
 | `process_audit.json` | 本次归属进程、自然退出和残留进程审计 |
-| `evidence/*launch-report.json` | Fluent 或 SpaceClaim 的版本、模式、工作目录和退出状态 |
+| `evidence/launch_report.json` | Fluent 的版本、模式、连接、工作目录和退出状态 |
+| `evidence/spaceclaim-launch-report.json` | SpaceClaim 的版本、模式、工作目录和退出状态 |
 | `evidence/` | transcript、阶段检查点和详细验收证据 |
 | `artifacts/` | 网格、导出文件和通用 workflow 产物 |
 | `solver/` | 初始化及关键时间步的 case/data |
@@ -99,3 +100,31 @@ Batterie 几何审计使用
 `examples/results/batterie_heat_exchanger/geometry_audit/<run-id>/`。审计完成但尚未人工确认时，
 `acceptance.json` 应为 `truth_status=pending_review`、`ready_for_extraction=false`；这不是失败，
 也不是允许直接进入提取或网格的信号。
+
+2026-07-16 的当前有效 Batterie 交付基线为：
+
+- `geometry_build_fluid/20260716_133140/`：单一 D20 连续流体实体，`ready_for_meshing=true`；
+- `meshing/20260716_140432/`：1,228,205 单元内部管流网格；顶层 checkpoint、acceptance、
+  Solver Mesh Check 和进程审计完整通过，结论为 `ready_for_preliminary_flow=true`、
+  `ready_for_heat_transfer_accuracy=false`。
+- `solve/20260716_162000/`：使用 `water-liquid`、层流、关闭能量方程和固定入口/出口条件的
+  5 次稳态流程验证；根级 checkpoint/acceptance 成功且 `remaining_pids=[]`。
+  `ready_for_solver_smoke=true` 只表示设置、初始化、迭代和文件写出闭环，不表示收敛、定量
+  压降有效或换热性能有效。历史失败/验收失败目录是同一调试链的 append-only 证据，必须保留。
+
+完整闭环另外使用：
+
+- `batterie_heat_exchanger/reload_audit/<run-id>/`：全新 Solver 会话的 case/data、设置、迭代位置、
+  压力场、退出和进程审计；
+- `batterie_heat_exchanger/pipelines/<run-id>/pipeline-state.json`：可恢复控制器的当前状态；
+- `batterie_heat_exchanger/pipelines/<run-id>/pipeline-complete.json`：五阶段一致证据链的最终标记。
+
+`pipeline-complete.json` 只证明 `geometry_measure -> geometry_build_fluid -> mesh -> solve ->
+reload_audit` 的仓库接入闭环；`complete` 不表示收敛，也不表示换热准确性。
+
+2026-07-16 当前有效闭环是 `pipelines/20260716_171008_approved/`，最终 reload 证据是
+`reload_audit/20260716_171008_approved-03/`。其中 `ready_for_reload=true`、迭代位置为 5、
+1,228,205 个 `SV_P@fluid` 值有限、`exit_confirmed=true` 且 `remaining_pids=[]`。
+
+后续清理时应将 SCDOC、最终 `.msh.h5`、原始 transcript、acceptance 和进程审计作为一个
+证据链保留。更早的兼容性排查运行可在用户明确授权整理时按本文件规则处理。

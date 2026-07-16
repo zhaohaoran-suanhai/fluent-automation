@@ -21,6 +21,9 @@ ansys-job-runner = "fluent_automation.cli.ansys_job:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"fluent_automation.cases.batterie_heat_exchanger" = ["approved_geometry.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]

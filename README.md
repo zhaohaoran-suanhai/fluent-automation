@@ -138,12 +138,18 @@ Copy-Item .\config\ansys-runner.example.json .\config\ansys-runner.local.json
 | `doctor.spaceclaim` | SpaceClaim batch | 固定 V241 脚本、版本、退出和进程审计 |
 | `doctor.spaceclaim.geometry_ops` | SpaceClaim batch | 创建、测量、命名、保存和独立重载的 8 项基础能力门禁 |
 | `doctor.spaceclaim.preprocess` | SpaceClaim batch | Stitch 探测、逐端口 Fill、内体积提取、边界命名和递归重载的 8 项前处理门禁 |
+| `doctor.spaceclaim.sweep` | SpaceClaim batch | 圆截面沿连续多段轨迹 Sweep、体积、命名、保存重载和点包含的 8 项门禁 |
 | `fluent_meshing.smoke` | Meshing | 网格读入、`check_mesh`、写出 |
 | `cgns_validation.validate` | Solver | CGNS 导入、网格检查与 transcript 验收 |
 | `steel_filling.mesh` | Meshing | 钢水几何的表面网格和体网格生成 |
 | `steel_filling.solve` | Solver | 正确的钢水 0/2/10 步回归 |
 | `steel_filling.reload_audit` | Solver | 最终 case/data 独立重载审计 |
 | `batterie_heat_exchanger.geometry_audit` | SpaceClaim batch | 只读副本、拓扑清单、候选圆面和四视图；保持人工确认门禁 |
+| `batterie_heat_exchanger.geometry_measure` | SpaceClaim batch | 直接测量环形端面、管径、壁厚、端口和内壁连通分量 |
+| `batterie_heat_exchanger.geometry_build_fluid` | SpaceClaim batch | 仅在源哈希匹配 `approved_geometry.json` 时，从已验收中心路径构造单一 D20 内流体域 |
+| `batterie_heat_exchanger.mesh` | Meshing | 为单一盘管内流体域生成表面网格和四面体体网格并执行质量门禁 |
+| `batterie_heat_exchanger.solve` | Solver | 在已验收网格上设置等温水层流、Hybrid Initialization，并运行 1–10 次稳态迭代 |
+| `batterie_heat_exchanger.reload_audit` | Solver | 在全新会话中重载最终 case/data，回读设置、迭代位置和有限压力场 |
 
 2026-07-13 的宿主实测结果：Solver 与 Meshing 均连接到 `Ansys Fluent 2024 R1`；
 钢水完整 Meshing 输出 4,210,077 字节网格；钢水第 0 步最大液相 VOF 为 0，
@@ -154,11 +160,54 @@ SpaceClaim 三级 Doctor 已实现并注册；其本机实测结论以最新运�
 `acceptance.json`、启动报告和 `process_audit.json` 为准。Batterie 审计即使机械验收成功，
 仍应为 `truth_status=pending_review`，不能据此直接进入提取或网格。
 
+2026-07-16 的 Batterie 直接测量已确认两个环形外露端面、外径 22 mm、内径
+20 mm 和壁厚 1 mm。SpaceClaim 点包含审计进一步证明两列六层的 12 张直径 20 mm
+截面全部为 `void_to_solid`：端口短内腔在第一截面处终止，后续盘管没有现成的贯通内腔。
+因此 `ready_for_extraction=false`，不得采用“删除截面后直接 Volume Extract”的路线。
+
+同日完成的只读中心路径审计已把 915 个面片归并为 15 个载体，并证明它们组成
+15 边、16 节点、单连通、双端点、无分支的有序链。六个主圆弧均为 320°，总中心路径
+长度约 7233.303 mm。随后 `doctor.spaceclaim.sweep` 通过 8/8 基础门禁，案例 workflow
+已构造并重载验收单一 D20 连续流体实体：17 个面、2 个端面、15 个壁面，命名选择固定为
+`fluid/inlet/outlet/wall`，辅助曲线和基准面均清零，`ready_for_meshing=true`。
+
+同一流体域已由 `batterie_heat_exchanger.mesh` 生成 1,228,205 个四面体单元。Solver 侧独立
+网格检查确认单一 `fluid` 单元域以及 `inlet/outlet/wall` 边界，最小正交质量 0.17、表面
+最大偏斜度 0.46，因此 `ready_for_preliminary_flow=true`。`batterie_heat_exchanger.solve` 使用
+`water-liquid`、层流、关闭能量方程、入口 `0.05 m/s`、出口 `0 Pa` 和静止无滑移壁面完成
+5 次稳态流程验证。`ready_for_solver_smoke=true` 只表示设置、初始化、五次迭代及 case/data
+写出成功，不表示收敛，也不支持定量压降或换热结论。当前没有边界层网格，不能据此声明
+`ready_for_heat_transfer_accuracy=true`。
+
+已知且获批的 Batterie CAD 可以由只读控制器恢复到最长一致证据链，并一次只生成一个待执行
+job：
+
+```powershell
+python -m fluent_automation.cases.batterie_heat_exchanger.pipeline `
+  --source "<known-cad.stp>" `
+  --pipeline-root .\examples\results\batterie_heat_exchanger\pipelines\<run-id> `
+  --results-root .\examples\results\batterie_heat_exchanger `
+  --jobs-root .\examples\results\jobs
+```
+
+控制器不会启动 Ansys；将它打印的 job 交给唯一
+`scripts/windows/run-ansys-job.ps1`，完成后再次运行同一命令。规范阶段是
+`geometry_measure -> geometry_build_fluid -> mesh -> solve -> reload_audit`。新 CAD 或哈希变化会
+返回 `manual_review_required`，不能自动继承批准。只有五阶段、独立重载、退出和进程门禁全部
+通过才写 `pipeline-complete.json`；`complete` 不表示收敛，也不表示定量压降或换热有效。
+
+2026-07-16 的真实闭环位于
+`examples/results/batterie_heat_exchanger/pipelines/20260716_171008_approved/`；它采用
+`geometry_measure/20260716_124443`、`geometry_build_fluid/20260716_133140`、
+`meshing/20260716_140432`、`solve/20260716_162000` 和
+`reload_audit/20260716_171008_approved-03`。独立重载确认第 5 次迭代、精确等温设置、
+1,228,205 个有限 `SV_P@fluid` 值、`session.exit()` 确认返回，并在 Runner 清理后零残留进程。
+
 ### SpaceClaim 基础能力里程碑
 
-`doctor.spaceclaim.preprocess` 已在 SpaceClaim 2024 R1 上完成一次真实的 8/8 闭环：
+`doctor.spaceclaim.preprocess` 已在 SpaceClaim 2024 R1 上完成一次真实的 9/9 闭环：
 空心管创建与测量、Stitch 问题探测、两端 Fill、Volume Extract、边界命名、
-SCDOC 保存和独立重载，同时本次任务残留进程为 0。因此当前仓库已具备
+SCDOC 保存、独立重载和实体点包含查询，同时本次任务残留进程为 0。因此当前仓库已具备
 “可继续扩展的 SpaceClaim 前处理基础链路”，后续能力不需要重建启动器、Runner
 或许可证路线。
 

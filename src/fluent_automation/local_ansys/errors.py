@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -66,3 +68,13 @@ class JobExecutionError(RuntimeError):
     def __init__(self, stage: JobStage, message: str) -> None:
         self.stage = stage
         super().__init__(message)
+
+
+@contextmanager
+def job_stage_errors(stage: JobStage) -> Iterator[None]:
+    try:
+        yield
+    except JobExecutionError:
+        raise
+    except Exception as exc:
+        raise JobExecutionError(stage, str(exc)) from exc

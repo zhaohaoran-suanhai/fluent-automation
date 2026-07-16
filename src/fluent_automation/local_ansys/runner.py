@@ -130,6 +130,32 @@ def _process_payload(before: dict, after: dict, audit: ProcessAudit) -> dict[str
     }
 
 
+def _validate_launch_report(job: AnsysJob, artifacts: dict[str, str]) -> None:
+    path_value = artifacts.get("launch_report")
+    if path_value is None:
+        return
+    path = Path(path_value)
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise JobExecutionError(
+            JobStage.ARTIFACT_VALIDATION,
+            f"launch report is unreadable: {path}: {exc}",
+        ) from exc
+    required = {
+        "process_started": payload.get("process_started") is True,
+        "exit_confirmed": payload.get("exit_confirmed") is True,
+    }
+    if job.application == "fluent":
+        required["connected"] = payload.get("connected") is True
+    failed = sorted(name for name, ok in required.items() if not ok)
+    if failed:
+        raise JobExecutionError(
+            JobStage.ARTIFACT_VALIDATION,
+            f"launch report failed required gates: {failed}",
+        )
+
+
 def _failure_stage(exc: BaseException) -> JobStage:
     if isinstance(exc, JobExecutionError):
         return exc.stage
@@ -261,7 +287,7 @@ def run_job(
                 _process_payload(before, after, audit),
             )
 
-            if audit.remaining_pids:
+            if audit.remaining_pids and workflow_error is None:
                 workflow_error = JobExecutionError(
                     JobStage.PROCESS_CLEANUP,
                     f"owned Ansys processes remain: {audit.remaining_pids}",
@@ -273,6 +299,7 @@ def run_job(
                     JobStage.ARTIFACT_VALIDATION, "workflow returned no result"
                 )
             _write_json_atomic(run_root / "acceptance.json", workflow_result.acceptance)
+            _validate_launch_report(job, workflow_result.artifacts)
             missing_artifacts = [
                 value
                 for value in workflow_result.artifacts.values()
