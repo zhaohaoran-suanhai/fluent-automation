@@ -23,6 +23,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "fluent_automation.cases.batterie_heat_exchanger" = ["approved_geometry.json"]
+"fluent_automation.cases.car_external_aero" = ["approved_geometry.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

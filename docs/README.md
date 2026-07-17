@@ -1,44 +1,61 @@
-# 文档目录
+# 文档知识库
 
-本目录保存可以提交到远程仓库的项目文档，内容统一使用中文。
+本目录把“当前规范”和“历史追溯”分开。新 Agent 会话应使用最小阅读集建立上下文，不要递归
+加载所有历史设计和实施计划。
 
-## 目录约定
+## 1. 新会话入口
 
-- `designs/`：设计文档，说明为什么这样拆分、边界是什么、哪些内容不做。
-- `plans/`：实施计划，说明当时按什么步骤落地和验证。
-- `guides/`：可重复参考的操作指南和防错手册，用于把人工经验沉淀为稳定流程。
-- `../scripts/`：跨平台 Python 入口脚本；Windows 专用 PowerShell/CMD 包装放在
-  `../scripts/windows/`。
+按顺序阅读：
 
-过程性、一次性、只对本机有效的信息不放入文档正文。涉及本机安装路径、输入文件路径时，
-优先写成命令行参数、环境变量或仓库相对路径。
+1. [`../AGENTS.md`](../AGENTS.md)：唯一执行路线、安全边界和强制规则；
+2. [`current-capabilities.md`](current-capabilities.md)：当前真实验证的能力、三类闭环和限制；
+3. [`guides/agent-onboarding.md`](guides/agent-onboarding.md)：任务分类、参考路线和执行顺序；
+4. 对应的 [`../src/fluent_automation/cases/`](../src/fluent_automation/cases/README.md) 案例 README。
 
-脚本只负责参数解析、环境检查和调用。Fluent 启动、许可证环境传播、超时及会话退出等
-可复用逻辑必须放在 `src/fluent_automation/local_ansys/`，工程算例逻辑放在
-`src/fluent_automation/cases/<case_name>/`，Windows 包装脚本不得维护平行实现。
-仓库不使用含义模糊的根目录 `tools/`。
+## 2. 现行操作指南
 
-当前指南描述现行模块边界；`plans/` 和既有设计文档中的旧路径仅记录当时仓库状态，
-不作为新增代码的目标位置。
+- [`guides/integrating-pyfluent-case.md`](guides/integrating-pyfluent-case.md)：案例 package、注册、
+  测试、job、物理验收和独立重载；
+- [`guides/ansys-trusted-job-runner.md`](guides/ansys-trusted-job-runner.md)：唯一 Runner、本机策略、
+  job 协议、标准产物和错误分类；
+- [`guides/fluent-local-launch-runbook.md`](guides/fluent-local-launch-runbook.md)：Fluent 启动门禁、
+  许可证/连接/文件/求解故障分流；
+- [`guides/reusable-fluent-case-workflow.md`](guides/reusable-fluent-case-workflow.md)：通用阶段、运行
+  目录、门禁和新案例开发顺序；
+- [`guides/spaceclaim-geometry-audit.md`](guides/spaceclaim-geometry-audit.md)：SpaceClaim Doctor、
+  几何审计、批准和前处理扩展规则。
 
-## 路径约定
+需要查看本机运行证据的目录协议时，阅读
+[`../examples/results/README.md`](../examples/results/README.md)。
 
-- Fluent 可执行文件通过 `.env` 中的 `FLUENT_EXE` 配置，默认值为 `fluent.exe`。
-- SpaceClaim 可执行文件通过 `.env` 中的 `SPACECLAIM_EXE` 配置，默认值为
-  `SpaceClaim.exe`；真实机器通常填写安装目录中的绝对路径。
-- `steadytest_001` 的 CGNS 输入通过 `cgns_validation.validate` job 的 `inputs.cgns` 指定。
-- 算例的大型几何输入放在对应算例的 `input/` 目录中，该目录默认不提交。
-- 仿真输出统一写入 [`examples/results/`](../examples/results/README.md)；除目录 README 和
-  `.gitkeep` 外，该目录默认不提交。
+## 3. 案例文档
 
-## 通用操作指南
+- [`steel_filling`](../src/fluent_automation/cases/steel_filling/README.md)：已清洗流体域、Meshing、
+  瞬态 VOF 和 0/2/10 步门禁；
+- [`batterie_heat_exchanger`](../src/fluent_automation/cases/batterie_heat_exchanger/README.md)：只读
+  几何测量、中心线重建内流道、Meshing、等温求解和五阶段恢复；
+- [`car_external_aero`](../src/fluent_automation/cases/car_external_aero/README.md)：汽车几何审批、
+  Fault-tolerant wrap、外部流体域、稳态 SST 和独立重载；
+- [`cgns_validation`](../src/fluent_automation/cases/cgns_validation/README.md)：CGNS 导入和网格验证。
 
-- `guides/integrating-pyfluent-case.md`：从已有 PyFluent 脚本到案例 workflow、注册、job、Doctor、最小闭环、物理验收和独立重载的完整接入流程；新 AI 会话和开发者开始新算例前必读。
-- `guides/fluent-local-launch-runbook.md`：本机 Fluent 唯一推荐启动路线、四级预检、许可证/连接/文件/求解错误分流和证据格式。
-- `guides/ansys-trusted-job-runner.md`：固定 PowerShell 入口、本机策略、job JSON、标准产物、钢水复现和新 workflow 开发说明。
-- `guides/reusable-fluent-case-workflow.md`：从钢水案例抽象出的通用阶段、运行目录、物理门禁和新案例开发顺序。
-- `guides/spaceclaim-geometry-audit.md`：SpaceClaim 三级 Doctor、可扩展前处理基础链路、只读几何审计、证据审阅和首次人工真值门禁。
+案例 README 是该案例几何和物理语义的当前入口；通用 `local_ansys` 不保存这些语义。
 
-在开发新的 Fluent 算例前，先阅读 PyFluent 接入指南和对应的启动/Runner 指南；不要为每个算例重新实现 Fluent
-启动逻辑。Batterie 换热器旧的外部空气域路线已经删除，后续必须从蛇形管内部流体域
-重新建立算例。
+## 4. 历史归档
+
+[`archive/`](archive/README.md) 保存开发过程中产生的历史设计和实施计划：
+
+- `archive/designs/`：历史设计和路线决策；
+- `archive/plans/`：历史实施步骤和检查清单。
+
+归档默认不读。其旧路径、阶段状态、未完成项和已放弃路线不作为新增代码的目标位置，也不能
+覆盖 `AGENTS.md`、当前能力矩阵、现行指南、案例 README 或代码注册事实。
+
+## 5. 路径与内容约定
+
+- 本机 Fluent/SpaceClaim 路径写入根目录 `.env`，不提交本机绝对路径；
+- 本机 Runner 策略是 `config/ansys-runner.local.json`；
+- 大型几何输入和运行结果默认不提交；
+- 真实输出统一写入 `examples/results/` 下新的 append-only 目录；
+- 通用启动、权限和进程能力位于 `src/fluent_automation/local_ansys/`；
+- 工程几何、网格和物理语义位于 `src/fluent_automation/cases/<case_name>/`；
+- Windows 真实任务只使用 `scripts/windows/run-ansys-job.ps1`。

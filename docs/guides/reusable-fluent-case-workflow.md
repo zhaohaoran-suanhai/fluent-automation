@@ -289,8 +289,10 @@ acceptance:
 - `WorkflowRegistry`、`WorkflowSpec`、`WorkflowContext` 和 `WorkflowResult` 注册接口；
 - Solver/Meshing Doctor、Meshing round-trip、CGNS 验证；
 - 钢水 `.scdoc` 到体网格、0/2/10 步求解和独立重载 workflow；
+- Batterie 已批准 CAD 的测量、中心路径 Sweep 流体域、网格、等温求解和五阶段独立重载闭环；
+- 汽车已批准 SCDOC 的几何审计、Fault-tolerant wrap 粗网格、稳态 SST 求解和独立重载闭环；
 - 根级 checkpoint、acceptance、process audit 和 workflow 专属 evidence。
 
-尚未实现通用 `FluentCaseWorkflow` 阶段编排器和 Workbench 受信适配器。SpaceClaim 已具备
-固定批处理启动和 Batterie 几何审计，但内流道提取尚未通过人工真值门禁。目前各案例仍自行
-编排物理阶段；后续抽象不能把钢水 VOF 参数或某个换热器的几何语义上移到通用层。
+尚未实现通用 `FluentCaseWorkflow` 阶段编排器和 Workbench 受信适配器。目前各案例仍自行
+编排几何与物理阶段；后续抽象不能把钢水 VOF 参数、换热器中心路径或汽车外流域语义上移到
+通用层。当前能力等级和限制以 [`../current-capabilities.md`](../current-capabilities.md) 为准。

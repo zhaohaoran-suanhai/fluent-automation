@@ -96,6 +96,14 @@ transcript 和清理辅助文件不应出现在仓库根目录。报告定义无
 需要提交的算例代码放在 `src/fluent_automation/cases/<case_name>/`，操作指南放在 `docs/guides/`，
 Windows 包装脚本放在 `scripts/windows/`。本目录只保存本机运行输入副本、运行证据和仿真产物。
 
+## 本机已验证基线索引
+
+当前能力等级和跨案例限制以
+[`docs/current-capabilities.md`](../../docs/current-capabilities.md) 为准。本目录中的大型结果默认
+不提交；以下路径只用于本机追溯，不能成为仓库知识的唯一副本。
+
+### Batterie 换热器
+
 Batterie 几何审计使用
 `examples/results/batterie_heat_exchanger/geometry_audit/<run-id>/`。审计完成但尚未人工确认时，
 `acceptance.json` 应为 `truth_status=pending_review`、`ready_for_extraction=false`；这不是失败，
@@ -118,6 +126,25 @@ Batterie 几何审计使用
   压力场、退出和进程审计；
 - `batterie_heat_exchanger/pipelines/<run-id>/pipeline-state.json`：可恢复控制器的当前状态；
 - `batterie_heat_exchanger/pipelines/<run-id>/pipeline-complete.json`：五阶段一致证据链的最终标记。
+
+### 汽车外流场
+
+2026-07-17 的当前有效汽车交付基线为：
+
+- `car_external_aero/geometry_audit/20260716-11/`：源 SCDOC 的稳定签名、单位、拓扑、坐标候选、
+  参考面积和固定视图审计；
+- `car_external_aero/geometry_prepare/20260716-21/`：按已批准
+  `fluent_fault_tolerant_wrap_v1` 输出 `car_body/wheels` 角色表面和合并 STL；
+- `car_external_aero/mesh/20260717-05/`：216,595 单元、单一 `external-fluid`、无负单元、
+  最小正交质量 0.062、最大偏斜度 0.79885869，并完成 canonical case 和新会话网格重载；
+- `car_external_aero/solve/20260717-09/`：30 m/s、SST、50+150 步稳态流程，质量流量、阻力、
+  升力、`Cd/Cl`、残差和 case/data 门禁通过；
+- `car_external_aero/reload_audit/20260717-04/`：全新 Solver 会话回读最终设置、六个报告、
+  216,595 个压力值和 1–200 步监控历史，退出和进程审计通过。
+
+汽车网格明确为 `coarse_closure_ready=true`、`production_mesh_ready=false`，没有边界层，不能
+作为工程级气动或网格无关性结论。详细案例语义见
+[`car_external_aero/README.md`](../../src/fluent_automation/cases/car_external_aero/README.md)。
 
 `pipeline-complete.json` 只证明 `geometry_measure -> geometry_build_fluid -> mesh -> solve ->
 reload_audit` 的仓库接入闭环；`complete` 不表示收敛，也不表示换热准确性。

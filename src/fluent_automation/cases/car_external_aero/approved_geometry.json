@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "case_id": "car_external_aero",
+  "approval_status": "approved",
+  "workflow_contract_version": 1,
+  "source_path": "C:/Users/25335/Downloads/car_model_final.scdoc",
+  "source_sha256": "9FC6793896332A11BA3A6E3A9E1BACB45D66040459760CE01F69EA0D672DCC8E",
+  "source_unit": "mm",
+  "audit_manifest_sha256": "B66CB9A46D606E6A600C5C969E1823E2C5F908C4B5B17C49BE8D6E72E22E328A",
+  "approved_route": "fluent_fault_tolerant_wrap_v1",
+  "vehicle_mode": "full",
+  "streamwise_axis": "x",
+  "streamwise_sign": 1,
+  "vertical_axis": "y",
+  "ground_coordinate_mm": -380.00099405938687,
+  "vehicle_length_mm": 3911.8788985695564,
+  "frontal_area_m2": 1.3433476585419122,
+  "body_signatures": [
+    "d8e88443ca2c6aa17b88ec89587bdccd75331758adfacd7989eb9c9723050cf1",
+    "2a02eabcc961396d15188addca347a82fbf2c2de33267f3ead4acae148ca8f5a"
+  ],
+  "wheel_signatures": [
+    "9ee276bbbae9150f52ea44488355a814223e6d834b7e03ebe2a1eb3984945034",
+    "55e1a836e46a9c38140edee1bd9bad41f60aead952882edc71389b09d4ea9f28",
+    "28907e5d34795e532c3008417f0e0c47c0dda46a54a71851aa6b15d4dc52497b",
+    "c1f6a429512dca3f8647efbc0bc67bc2ad67e17c62dc9dfe0e792e1b958e1e13",
+    "babcf78fac2eeff1a39932161d3efc7f792534a036e254614bad84a878af1068",
+    "37c7e2fc0c38b1e8d56160988b837f22fe394f4d1a2c583918ba381eccd3a98a",
+    "f2c48ef88a2dc4ef830cb04964a388cc1f474171fe4d1d34e98d37e8fdcc4346",
+    "f5444b37f822d7cdd9741b31c4f36c4d4aa92e044194940c971537e28dc6c5b9",
+    "3de6d5b9a67e11a28599a272bbf99b11ea744984818ec1492581f15b4c458a75",
+    "7795917dff55f44e531675d56a0d7a66ad8560d40c88f0b584eb6900733326f3",
+    "79ba453c02952083af729b273792a5e907d01f26f1a540456e73826b0e5c86f5",
+    "32f7841e9d429be95c64fb2ba6ed89b5f6051563079f8c9b95af3d176b2863c0"
+  ],
+  "retained_component_signatures": [
+    "76d5211ecf9388a52c318548b6a57216e4ac966e080deb9172bfc5bdb003303f",
+    "6351e4d34eff4e8e9e65fa95a3ecd3e2e429b37040ce8d2687f8ad81e574fa44"
+  ],
+  "removed_component_signatures": [
+    "c04ef7dd5189762953bf8bae82dff2ce15bdb29c10bee6f8df88b9a347e8dec6",
+    "696ef109026b049cdfd581e4238db5682803823ba87d628303e91c6792ace620"
+  ],
+  "allowed_repairs": []
+}

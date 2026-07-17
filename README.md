@@ -23,9 +23,9 @@ examples/steel_filling_001/ 已验证的钢水充型完整流程
 examples/results/           本地运行结果，默认不提交
 config/                     可提交的策略示例；本机策略默认不提交
 scripts/windows/            唯一受信 PowerShell 入口
-docs/designs/               中文设计文档
-docs/guides/                中文操作指南和防错手册
-docs/plans/                 中文实施计划
+docs/current-capabilities.md 当前已验证能力与边界
+docs/guides/                现行操作指南和防错手册
+docs/archive/               历史设计和实施计划，默认不作为当前依据
 AGENTS.md                    新 AI 会话自动读取的强制工作约定
 ```
 
@@ -52,8 +52,14 @@ local_ansys + cases <- workflow_catalog <- cli
 ## 算例开发边界
 
 新算例复用统一启动、运行目录、检查点和证据结构，但几何角色与物理设置必须由算例
-独立确认。Batterie 换热器下一轮工作的求解域是蛇形管道内部体积：两个圆孔分别作为
+独立确认。Batterie 换热器已验证的求解域是蛇形管道内部体积：两个圆孔分别作为
 入口和出口，管道内表面作为壁面；不得重新建立外部空气 enclosure。
+
+当前已真实验证钢水瞬态 VOF、Batterie 内部管流和汽车外流场三个 Agent 控制闭环。它们证明
+不同几何族和物理阶段可以复用统一平台，不表示任意 CAD 能自动修复，也不表示最小闭环结果已达
+工程精度。新会话先阅读 [`AGENTS.md`](AGENTS.md)、
+[`docs/current-capabilities.md`](docs/current-capabilities.md) 和
+[`docs/guides/agent-onboarding.md`](docs/guides/agent-onboarding.md)。
 
 ## 首次使用
 
@@ -150,6 +156,15 @@ Copy-Item .\config\ansys-runner.example.json .\config\ansys-runner.local.json
 | `batterie_heat_exchanger.mesh` | Meshing | 为单一盘管内流体域生成表面网格和四面体体网格并执行质量门禁 |
 | `batterie_heat_exchanger.solve` | Solver | 在已验收网格上设置等温水层流、Hybrid Initialization，并运行 1–10 次稳态迭代 |
 | `batterie_heat_exchanger.reload_audit` | Solver | 在全新会话中重载最终 case/data，回读设置、迭代位置和有限压力场 |
+| `car_external_aero.geometry_audit` | SpaceClaim batch | 只读审计汽车 SCDOC，输出稳定签名、拓扑、尺寸和固定视图 |
+| `car_external_aero.geometry_prepare` | SpaceClaim batch | 按批准 FTM 路线输出 `car_body/wheels` 角色表面和 STL |
+| `car_external_aero.mesh` | Meshing | 通过 FTM wrap、外部域和 material point 生成单一外部流体体网格 |
+| `car_external_aero.solve` | Solver | 设置并运行 30 m/s、SST 的首轮稳态汽车外流场 |
+| `car_external_aero.reload_audit` | Solver | 在全新会话中核对最终 case/data、设置、报告和监控历史 |
+
+汽车当前基线是 216,595 单元、无边界层的粗网格自动化闭环，明确记录
+`coarse_closure_ready=true`、`production_mesh_ready=false`。详细输入、阶段、求解门禁和独立
+重载结果见 [`car_external_aero/README.md`](src/fluent_automation/cases/car_external_aero/README.md)。
 
 2026-07-13 的宿主实测结果：Solver 与 Meshing 均连接到 `Ansys Fluent 2024 R1`；
 钢水完整 Meshing 输出 4,210,077 字节网格；钢水第 0 步最大液相 VOF 为 0，
@@ -211,7 +226,8 @@ SCDOC 保存、独立重载和实体点包含查询，同时本次任务残留�
 “可继续扩展的 SpaceClaim 前处理基础链路”，后续能力不需要重建启动器、Runner
 或许可证路线。
 
-这一结论不等于任意复杂 STEP 已能自动修复，也不等于 Batterie 盘管已完成提取。
+这一通用 Doctor 结论不等于任意复杂 STEP 已能自动修复；Batterie 后续闭环依赖案例专属的
+中心路径真值、批准契约和 Sweep 重建路线，不能从 Doctor 结果直接推导。
 每项新的 SpaceClaim 操作都应先在无工程语义的可控夹具上确认 V241 API 契约，
 再将通用能力放入 `local_ansys/spaceclaim`，将几何角色和验收放入对应
 `cases/<case_name>`。详细扩展规则见
