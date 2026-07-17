@@ -472,6 +472,32 @@ Doctor 通过后才运行最小文件闭环：
 - 关键字段可读；
 - 输出时间或迭代位置正确。
 
+Batterie 已把这一门禁注册为 `batterie_heat_exchanger.reload_audit`。它必须读取成对且非空的
+`.cas.h5/.dat.h5`，在全新 Solver 会话回读设置和迭代位置，并验证 `fluid` 域压力场有限。
+不得在原求解会话中“写完再读一下”冒充独立重载。
+
+### 12.7 已批准 CAD 的可恢复控制器
+
+`batterie_heat_exchanger.pipeline` 是仓库自身定义的五阶段状态机：
+
+```text
+geometry_measure -> geometry_build_fluid -> mesh -> solve -> reload_audit
+```
+
+它先用 `approved_geometry.json` 对源 CAD 做精确 SHA-256、案例、契约版本和路线校验；没有批准
+或哈希变化时返回 `manual_review_required`。随后它只读取 Runner 证据、选择最长一致上游链、
+写下一份 job JSON；它绝不启动 Ansys。Agent 必须把待执行 job 交给唯一入口：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File `
+  .\scripts\windows\run-ansys-job.ps1 -Job <job-json>
+```
+
+重复调用会稳定返回同一个待执行 job。已有失败输出时必须检查证据，并由操作者明确决定是否加
+`--retry-failed`；不能自动重试或覆盖目录。只有五阶段的 checkpoint、acceptance、关键产物、
+启动退出和 `process_audit.json` 全部通过，并且输入引用形成同一条链，才写
+`pipeline-complete.json`。complete 不表示收敛，也不表示定量压降或换热有效。
+
 ## 13. 标准产物怎么验收
 
 每个 Runner 结果目录至少包含：
@@ -549,6 +575,9 @@ SpaceClaim、Workbench 适配器属于 `local_ansys` 的本机执行能力；某
 - [ ] 最小文件闭环通过；
 - [ ] 少量迭代/时间步物理验收通过；
 - [ ] 新会话重载关键结果通过；
+- [ ] 已批准 CAD 的清单哈希和契约版本匹配；新 CAD 保持 `manual_review_required`；
+- [ ] 分阶段控制器只生成 job，真实执行仍使用 `scripts/windows/run-ansys-job.ps1`；
+- [ ] `pipeline-complete.json` 仅在五阶段一致证据链全部通过后生成；
 - [ ] 用户已有 Ansys 进程仍在；
 - [ ] 结果写入新的 append-only 目录；
 - [ ] 未经用户明确授权没有提交、推送或清理工作树。

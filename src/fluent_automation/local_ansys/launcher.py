@@ -3,12 +3,15 @@ from __future__ import annotations
 import inspect
 import os
 from collections.abc import Callable, Mapping, MutableMapping
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
 from fluent_automation.local_ansys.config import FluentConfig
 from fluent_automation.local_ansys.errors import (
     FluentLaunchError,
+    JobExecutionError,
+    JobStage,
     classify_launch_exception,
 )
 from fluent_automation.local_ansys.reports import LaunchReport
@@ -108,6 +111,7 @@ def launch_fluent_session(
         license_environment_present=environment["license_environment_present"],
         launch_kwargs=kwargs.copy(),
     )
+    session = None
     try:
         config.ensure_fluent_exists()
         if launch_function is None:
@@ -120,17 +124,37 @@ def launch_fluent_session(
         report.connected = True
         if hasattr(session, "get_fluent_version"):
             report.fluent_version_reported = str(session.get_fluent_version())
-        if report_path is not None:
-            report.write(report_path)
-        return session, report
     except Exception as exc:
         failure = classify_launch_exception(exc)
         report.failure_stage = failure.stage
         report.error_type = failure.error_type
         report.error_message = failure.message
+        if session is not None:
+            report.exit_requested = True
+            try:
+                session.exit()
+                report.exit_confirmed = True
+            except Exception:
+                pass
         if report_path is not None:
-            report.write(report_path)
+            with suppress(Exception):
+                report.write(report_path)
         raise FluentLaunchError(report) from exc
+    if report_path is not None:
+        try:
+            report.write(report_path)
+        except Exception as exc:
+            report.exit_requested = True
+            try:
+                session.exit()
+                report.exit_confirmed = True
+            except Exception:
+                pass
+            raise JobExecutionError(
+                JobStage.ARTIFACT_VALIDATION,
+                f"failed to write Fluent launch report: {exc}",
+            ) from exc
+    return session, report
 
 
 def close_fluent_session(
@@ -140,9 +164,26 @@ def close_fluent_session(
     report_path: Path | None = None,
 ) -> None:
     report.exit_requested = True
+    exit_error: Exception | None = None
     try:
         session.exit()
         report.exit_confirmed = True
-    finally:
-        if report_path is not None:
+    except Exception as exc:
+        report.error_type = type(exc).__name__
+        report.error_message = str(exc)
+        exit_error = exc
+    report_error: Exception | None = None
+    if report_path is not None:
+        try:
             report.write(report_path)
+        except Exception as exc:
+            report_error = exc
+    if exit_error is not None:
+        raise JobExecutionError(
+            JobStage.PROCESS_CLEANUP, f"Fluent exit failed: {exit_error}"
+        ) from exit_error
+    if report_error is not None:
+        raise JobExecutionError(
+            JobStage.ARTIFACT_VALIDATION,
+            f"failed to write Fluent exit report: {report_error}",
+        ) from report_error

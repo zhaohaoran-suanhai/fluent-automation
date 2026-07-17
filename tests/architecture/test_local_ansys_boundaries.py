@@ -92,3 +92,34 @@ def test_registered_workflows_do_not_use_the_repository_as_fluent_cwd() -> None:
     ]
 
     assert offenders == []
+
+
+def test_cases_do_not_launch_ansys_processes() -> None:
+    forbidden = ("import subprocess", "os.system", "SpaceClaim.exe")
+    offenders = [
+        path.as_posix()
+        for path in Path("src/fluent_automation/cases").rglob("*.py")
+        if any(token in path.read_text(encoding="utf-8") for token in forbidden)
+    ]
+
+    assert offenders == []
+
+
+def test_spaceclaim_route_does_not_modify_license_configuration() -> None:
+    roots = (
+        Path("src/fluent_automation/local_ansys/spaceclaim"),
+        Path("src/fluent_automation/cases/batterie_heat_exchanger"),
+    )
+    forbidden = (
+        "ansyslmd.ini",
+        "Licensing Settings",
+        "CheckLicense",
+        "ANSYSLMD_LICENSE_FILE",
+    )
+    offenders = []
+    for root in roots:
+        for path in root.rglob("*.py"):
+            if any(token in path.read_text(encoding="utf-8") for token in forbidden):
+                offenders.append(path.as_posix())
+
+    assert offenders == []

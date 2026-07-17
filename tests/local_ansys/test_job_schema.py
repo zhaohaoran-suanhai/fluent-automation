@@ -25,6 +25,38 @@ def test_parse_strict_job(tmp_path: Path) -> None:
     assert job.output_root == tmp_path / "results" / "run-1"
 
 
+@pytest.mark.parametrize(
+    ("application", "mode"),
+    [("fluent", "solver"), ("fluent", "meshing"), ("spaceclaim", "batch")],
+)
+def test_accept_supported_application_mode_pairs(
+    tmp_path: Path, application: str, mode: str
+) -> None:
+    payload = valid_payload(tmp_path)
+    payload["application"] = application
+    payload["mode"] = mode
+
+    job = AnsysJob.from_mapping(payload)
+
+    assert job.application == application
+    assert job.mode == mode
+
+
+@pytest.mark.parametrize(
+    ("application", "mode"),
+    [("spaceclaim", "solver"), ("spaceclaim", "meshing"), ("fluent", "batch")],
+)
+def test_reject_unsupported_application_mode_pairs(
+    tmp_path: Path, application: str, mode: str
+) -> None:
+    payload = valid_payload(tmp_path)
+    payload["application"] = application
+    payload["mode"] = mode
+
+    with pytest.raises(JobValidationError, match="application/mode"):
+        AnsysJob.from_mapping(payload)
+
+
 @pytest.mark.parametrize("field", ["command", "shell", "exe", "python_file", "env"])
 def test_reject_arbitrary_execution_fields(tmp_path: Path, field: str) -> None:
     payload = valid_payload(tmp_path)

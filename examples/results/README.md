@@ -18,8 +18,10 @@ examples/results/
 
 - `jobs/`：保存传给唯一 Runner 的结构化 job JSON，以及 Runner 写回的
   `*.result.json` 指针。job 可能包含本机绝对路径，因此默认不提交。
-- `trusted_jobs/`：保存 Solver/Meshing Doctor、最小闭环和物理回归结果，用于证明本机 Ansys、
-  统一启动层和具体 workflow 可以协同工作。它不是源码目录，也不是待执行任务队列。
+- `trusted_jobs/`：保存 Solver/Meshing/SpaceClaim Doctor、最小闭环和物理回归结果，用于证明
+  本机 Ansys、统一启动层和具体 workflow 可以协同工作。它不是源码目录，也不是待执行任务队列。
+  `doctor.spaceclaim.preprocess` 的最新成功运行属于有价值的基础能力证据；其 JSON、SCDOC、
+  启动报告和进程审计应作为一个整体保留。
 - `<case_id>/`：保存某个算例的几何工作副本、网格基线、求解结果、后处理和阶段证据。
   这里的源文件副本只用于复现与审计，不能成为用户原始几何或工程文件的唯一副本。
 
@@ -53,7 +55,8 @@ workflow，不得自行实现第二条 Fluent 启动路线。
 | `checkpoint.json` | 当前或最终阶段、成功状态和关键产物索引 |
 | `acceptance.json` | workflow 的网格或物理验收结果 |
 | `process_audit.json` | 本次归属进程、自然退出和残留进程审计 |
-| `evidence/launch_report.json` | Fluent 版本、模式、核数、工作目录和连接状态 |
+| `evidence/launch_report.json` | Fluent 的版本、模式、连接、工作目录和退出状态 |
+| `evidence/spaceclaim-launch-report.json` | SpaceClaim 的版本、模式、工作目录和退出状态 |
 | `evidence/` | transcript、阶段检查点和详细验收证据 |
 | `artifacts/` | 网格、导出文件和通用 workflow 产物 |
 | `solver/` | 初始化及关键时间步的 case/data |
@@ -92,3 +95,63 @@ transcript 和清理辅助文件不应出现在仓库根目录。报告定义无
 
 需要提交的算例代码放在 `src/fluent_automation/cases/<case_name>/`，操作指南放在 `docs/guides/`，
 Windows 包装脚本放在 `scripts/windows/`。本目录只保存本机运行输入副本、运行证据和仿真产物。
+
+## 本机已验证基线索引
+
+当前能力等级和跨案例限制以
+[`docs/current-capabilities.md`](../../docs/current-capabilities.md) 为准。本目录中的大型结果默认
+不提交；以下路径只用于本机追溯，不能成为仓库知识的唯一副本。
+
+### Batterie 换热器
+
+Batterie 几何审计使用
+`examples/results/batterie_heat_exchanger/geometry_audit/<run-id>/`。审计完成但尚未人工确认时，
+`acceptance.json` 应为 `truth_status=pending_review`、`ready_for_extraction=false`；这不是失败，
+也不是允许直接进入提取或网格的信号。
+
+2026-07-16 的当前有效 Batterie 交付基线为：
+
+- `geometry_build_fluid/20260716_133140/`：单一 D20 连续流体实体，`ready_for_meshing=true`；
+- `meshing/20260716_140432/`：1,228,205 单元内部管流网格；顶层 checkpoint、acceptance、
+  Solver Mesh Check 和进程审计完整通过，结论为 `ready_for_preliminary_flow=true`、
+  `ready_for_heat_transfer_accuracy=false`。
+- `solve/20260716_162000/`：使用 `water-liquid`、层流、关闭能量方程和固定入口/出口条件的
+  5 次稳态流程验证；根级 checkpoint/acceptance 成功且 `remaining_pids=[]`。
+  `ready_for_solver_smoke=true` 只表示设置、初始化、迭代和文件写出闭环，不表示收敛、定量
+  压降有效或换热性能有效。历史失败/验收失败目录是同一调试链的 append-only 证据，必须保留。
+
+完整闭环另外使用：
+
+- `batterie_heat_exchanger/reload_audit/<run-id>/`：全新 Solver 会话的 case/data、设置、迭代位置、
+  压力场、退出和进程审计；
+- `batterie_heat_exchanger/pipelines/<run-id>/pipeline-state.json`：可恢复控制器的当前状态；
+- `batterie_heat_exchanger/pipelines/<run-id>/pipeline-complete.json`：五阶段一致证据链的最终标记。
+
+### 汽车外流场
+
+2026-07-17 的当前有效汽车交付基线为：
+
+- `car_external_aero/geometry_audit/20260716-11/`：源 SCDOC 的稳定签名、单位、拓扑、坐标候选、
+  参考面积和固定视图审计；
+- `car_external_aero/geometry_prepare/20260716-21/`：按已批准
+  `fluent_fault_tolerant_wrap_v1` 输出 `car_body/wheels` 角色表面和合并 STL；
+- `car_external_aero/mesh/20260717-05/`：216,595 单元、单一 `external-fluid`、无负单元、
+  最小正交质量 0.062、最大偏斜度 0.79885869，并完成 canonical case 和新会话网格重载；
+- `car_external_aero/solve/20260717-09/`：30 m/s、SST、50+150 步稳态流程，质量流量、阻力、
+  升力、`Cd/Cl`、残差和 case/data 门禁通过；
+- `car_external_aero/reload_audit/20260717-04/`：全新 Solver 会话回读最终设置、六个报告、
+  216,595 个压力值和 1–200 步监控历史，退出和进程审计通过。
+
+汽车网格明确为 `coarse_closure_ready=true`、`production_mesh_ready=false`，没有边界层，不能
+作为工程级气动或网格无关性结论。详细案例语义见
+[`car_external_aero/README.md`](../../src/fluent_automation/cases/car_external_aero/README.md)。
+
+`pipeline-complete.json` 只证明 `geometry_measure -> geometry_build_fluid -> mesh -> solve ->
+reload_audit` 的仓库接入闭环；`complete` 不表示收敛，也不表示换热准确性。
+
+2026-07-16 当前有效闭环是 `pipelines/20260716_171008_approved/`，最终 reload 证据是
+`reload_audit/20260716_171008_approved-03/`。其中 `ready_for_reload=true`、迭代位置为 5、
+1,228,205 个 `SV_P@fluid` 值有限、`exit_confirmed=true` 且 `remaining_pids=[]`。
+
+后续清理时应将 SCDOC、最终 `.msh.h5`、原始 transcript、acceptance 和进程审计作为一个
+证据链保留。更早的兼容性排查运行可在用户明确授权整理时按本文件规则处理。

@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "case_id": "batterie_heat_exchanger",
+  "approval_status": "approved",
+  "source_sha256": "3185fd0720b4d0e6441530a89ee9e838a2c44b8485480fc9becf928e3997e163",
+  "workflow_contract_version": 1,
+  "approved_route": "centerline-sweep-d20-v1",
+  "approved_evidence": {
+    "true_terminal_count": 2,
+    "centerline_carrier_count": 15,
+    "centerline_node_count": 16,
+    "centerline_endpoint_count": 2,
+    "centerline_branch_count": 0,
+    "inner_diameter_mm": 20.0,
+    "outer_diameter_mm": 22.0
+  }
+}
